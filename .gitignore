@@ -1,5 +1,18 @@
-node_modules/
-.project_id
-.github_repo
-.env
-.env.*
+/target
+/target-win
+.upstream-rustingstrata/
+
+# web UI
+web/node_modules/
+web/dist/
+web/.env
+web/.env.*
+
+/.omp
+/.nvim
+/.claude/
+/AGENTS.md
+/CLAUDE.md
+/docs/LOOP_LOG.md
+/docs/superpowers/
+/DeepSeekAndGLMOptimizePlan.md

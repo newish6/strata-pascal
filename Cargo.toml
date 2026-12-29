@@ -1,0 +1,58 @@
+[package]
+name = "strata-pascal"
+version = "1.9.1+pascal.1"
+edition = "2024"
+# `if let` match guards are stable from 1.95.
+rust-version = "1.95"
+license-file = "LICENSE.md"
+description = "Pascal-tuned pure-Rust GGUF inference engine for MoE models that do not fit in VRAM (CUDA via NVRTC, Vulkan, HIP). Based on RustingStrata by Vasyl Trefilov."
+repository = "https://github.com/newish6/strata-pascal"
+readme = "README.md"
+keywords = ["llm", "gguf", "inference", "cuda", "pascal"]
+categories = ["science", "command-line-utilities"]
+exclude = [".cargo/", "web/"]
+
+[features]
+default = ["cvec"]
+cvec = []
+
+[lib]
+name = "rusting_strata"
+path = "src/lib.rs"
+
+[[bin]]
+name = "strata-pascal"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+memmap2 = "0.9"
+rayon = "1"
+half = "2"
+tokenizers = { version = "0.20", default-features = false, features = ["onig"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+cudarc = { version = "0.19", default-features = false, features = ["std", "driver", "nvrtc", "dynamic-loading", "cuda-13010"] }
+# Same version cudarc already pulls in; loads NVRTC by our own name list (src/cuda/nvrtc.rs).
+libloading = "0.9"
+ash = "0.38"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+percent-encoding = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "tiff"] }
+base64 = "0.22"
+indicatif = { version = "0.18.6", default-features = false }
+console = { version = "0.16.6", default-features = false, features = ["std"] }
+socket2 = { version = "0.6", features = ["all"] }
+minijinja = { version = "3.1", default-features = false, features = ["builtins", "macros", "loop_controls", "adjacent_loop_items", "preserve_order"] }
+minijinja-contrib = { version = "3.1", default-features = false, features = ["pycompat"] }
+indexmap = "2"
+
+[profile.release]
+opt-level = 3
+debug = 1
+codegen-units = 1
+lto = "thin"
+
+[profile.test]
+opt-level = 3
