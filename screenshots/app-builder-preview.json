@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "PascalStrata",
+      "hasCanvas": false,
+      "bodyTextLen": 7707,
+      "bodyTextHash": "3d03281b4c86d3403193e2e7e6884e9fc608459fff8b11a336c75a8bda39a7fb",
+      "bodyTextPrefix": "PascalStrata sm_61 · без тензорных ядер · dp4a Расписание prefil",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "PascalStrata",
+      "hasCanvas": false,
+      "bodyTextLen": 7707,
+      "bodyTextHash": "3d03281b4c86d3403193e2e7e6884e9fc608459fff8b11a336c75a8bda39a7fb",
+      "bodyTextPrefix": "PascalStrata sm_61 · без тензорных ядер · dp4a Расписание prefil",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}
