@@ -773,11 +773,11 @@ fn dp4a_attn_names() -> impl Iterator<Item = String> {
 
 /// Whether the decode attention of a launch runs on the Pascal `__dp4a` kernels (`attn_decode_dp4a_*` in
 /// kernels.cu): 4 int8 products per instruction against the FP32 CUDA-core fallback and no f16x2 dequant at all
-/// (1/64 of the FP32 rate on sm_61). Needs the q8 cache on both sides, no QSA selection (`sel`, which stays on
-/// attn_decode_t) and head_dim 128 or 256; `dp4a` is `Gpu::dp4a_gemm`, which already folds in STRATA_NO_DP4A.
-/// Pure so a CPU test can pin the gate.
+/// (1/64 of the FP32 rate on sm_61). Needs a quantized cache on both sides with equal modes — q8 (1) or q4_0 (2),
+/// the two row layouts the kernel unpacks — no QSA selection (`sel`, which stays on attn_decode_t) and head_dim
+/// 128 or 256; `dp4a` is `Gpu::dp4a_gemm`, which already folds in STRATA_NO_DP4A. Pure so a CPU test pins the gate.
 pub(crate) fn attn_dp4a_pick(pascal: bool, dp4a: bool, k: u32, v: u32, sel: u64, hd: usize) -> bool {
-    pascal && dp4a && k == 1 && v == 1 && sel == 0 && (hd == 128 || hd == 256)
+    pascal && dp4a && k == v && (k == 1 || k == 2) && sel == 0 && (hd == 128 || hd == 256)
 }
 
 /// The kernel names to load from the cubin: the full list on sm_80+, without the int8 GEMM (`gemmi_*`, `gemmis_*` and
@@ -3440,19 +3440,15 @@ mod tests {
         }
     }
 
-    /// dp4a decode kernels versus the FP32 fallback on the same q8 cache and the same attn_merge (needs a CUDA
-    /// driver). The kernels are launched by name because `attn()` dispatches only one of the two per device.
-    /// The tolerance is for quantizing Q to int8: the fallback dequantizes the same q8 rows to f16 and dots in
-    /// FP32 with the un-quantized query (HANDOFF section B: ~1e-2 relative is the expected int8 distance).
-    #[test]
-    fn cuda_attn_dp4a_decode_matches_fallback_on_q8() {
+    /// dp4a decode kernels versus the FP32 fallback on a quantized cache (kv mode `m`: q8 or q4_0) and the same
+    /// attn_merge (needs a CUDA driver). The kernels are launched by name because `attn()` dispatches only one of
+    /// the two per device. The tolerance is for quantizing Q to int8: the fallback dequantizes the same cache rows
+    /// to f16 and dots in FP32 with the un-quantized query (HANDOFF section B: ~1e-2 relative is the expected
+    /// int8 distance).
+    fn dp4a_decode_parity(m: u32) {
         const NH: usize = 32;
         const NKV: usize = 8;  // group 4, so the gqa switch runs its case 4 at both head sizes
-        if !unsafe { sys::is_culib_present() } {
-            eprintln!("skipping the dp4a parity test: no CUDA driver");
-            return;
-        }
-        let gpu = Gpu::with_kv_modes(0, 1, 1).expect("CUDA dp4a parity test: kernel compile/init");
+        let gpu = Gpu::with_kv_modes(0, m, m).expect("CUDA dp4a parity test: kernel compile/init");
         if !(gpu.pascal || gpu.dp4a_gemm) {
             eprintln!("skipping the dp4a parity test: the device has no __dp4a path");
             return;
@@ -3468,7 +3464,7 @@ mod tests {
             let q: Vec<f32> = (0..NH * hd).map(|_| random()).collect();
             let g: &dyn Backend = &gpu;
             let (gk, gv, gq) = (g.alloc(4 * kvk.len()).unwrap(), g.alloc(4 * kvv.len()).unwrap(), g.alloc(4 * q.len()).unwrap());
-            let (ck, cv) = (g.alloc(2 * super::kv_mode_words(1, rows * n, hd)).unwrap(), g.alloc(2 * super::kv_mode_words(1, rows * n, hd)).unwrap());
+            let (ck, cv) = (g.alloc(2 * super::kv_mode_words(m, rows * n, hd)).unwrap(), g.alloc(2 * super::kv_mode_words(m, rows * n, hd)).unwrap());
             let (ga, gb) = (g.alloc(4 * q.len()).unwrap(), g.alloc(4 * q.len()).unwrap());
             let (gpart, gz, gs) = (g.alloc(4 * NH * ATT_SPLITS * (hd + 2)).unwrap(), g.alloc(4).unwrap(), g.alloc(8).unwrap());
             g.put(&kvk, &gk, 0).unwrap(); g.put(&kvv, &gv, 0).unwrap(); g.put(&q, &gq, 0).unwrap();
@@ -3500,10 +3496,30 @@ mod tests {
                     max_abs = max_abs.max(d.abs()); diff_sq += d * d; ref_sq += (*y as f64) * (*y as f64);
                 }
                 let rel_rms = (diff_sq / ref_sq.max(1e-30)).sqrt();
-                eprintln!("CUDA dp4a vs fallback: hd={hd}, gq_min={gq_min}, ctx={rows}, max_abs={max_abs:.6e}, rel_rms={rel_rms:.6e}");
+                eprintln!("CUDA dp4a vs fallback (kv mode {m}): hd={hd}, gq_min={gq_min}, ctx={rows}, max_abs={max_abs:.6e}, rel_rms={rel_rms:.6e}");
                 assert!(rel_rms < 0.03 && max_abs < 0.1, "dp4a decode diverges from the fallback: hd={hd} gq_min={gq_min} max_abs={max_abs} rel_rms={rel_rms}");
             }
         }
+    }
+
+    #[test]
+    fn cuda_attn_dp4a_decode_matches_fallback_on_q8() {
+        if !unsafe { sys::is_culib_present() } {
+            eprintln!("skipping the dp4a parity test: no CUDA driver");
+            return;
+        }
+        dp4a_decode_parity(1);
+    }
+
+    /// The same parity on the q4_0 cache: lanes unpack nibble - 8 codes in registers (q4_codes in kernels.cu)
+    /// instead of the f16x2 dequant of ldkv, which is 1/64 rate on sm_61.
+    #[test]
+    fn cuda_attn_dp4a_decode_matches_fallback_on_q4() {
+        if !unsafe { sys::is_culib_present() } {
+            eprintln!("skipping the dp4a q4 parity test: no CUDA driver");
+            return;
+        }
+        dp4a_decode_parity(2);
     }
 
     #[test]
@@ -3605,6 +3621,7 @@ mod tests {
         let src = super::device_source(0, 0, false, true);
         super::ptx(&src, "sm_61", (6, 1)).unwrap_or_else(|e| panic!("sm_61 must compile: {e:#}"));
         super::ptx(&super::device_source(1, 1, false, true), "sm_61", (6, 1)).unwrap_or_else(|e| panic!("sm_61 kv_q8 must compile: {e:#}"));
+        super::ptx(&super::device_source(2, 2, false, true), "sm_61", (6, 1)).unwrap_or_else(|e| panic!("sm_61 kv_q4 must compile: {e:#}"));
     }
 
     #[test]
@@ -3877,14 +3894,19 @@ mod tests {
             "TU11x dp4a path must not require sm_80 gemmd_* kernels");
     }
 
-    /// The dp4a decode gate: Pascal + q8 on both sides + no QSA select + head_dim 128/256. STRATA_NO_DP4A reaches
-    /// this as dp4a = false (it already gates `Gpu::dp4a_gemm` at device open).
+    /// The dp4a decode gate: Pascal + a quantized cache with equal modes on both sides (q8 = 1, q4_0 = 2) + no QSA
+    /// select + head_dim 128/256. STRATA_NO_DP4A reaches this as dp4a = false (it already gates `Gpu::dp4a_gemm`
+    /// at device open).
     #[test]
     fn attn_dp4a_pick_gate() {
         assert!(super::attn_dp4a_pick(true, true, 1, 1, 0, 128));
         assert!(super::attn_dp4a_pick(true, true, 1, 1, 0, 256));
+        assert!(super::attn_dp4a_pick(true, true, 2, 2, 0, 128));
+        assert!(super::attn_dp4a_pick(true, true, 2, 2, 0, 256));
         let bad = [(false, true, 1, 1, 0, 128), (true, false, 1, 1, 0, 128), (true, true, 0, 1, 0, 128),
-            (true, true, 1, 0, 0, 128), (true, true, 1, 1, 0x1000, 128), (true, true, 1, 1, 0, 64), (true, true, 1, 1, 0, 512)];
+            (true, true, 1, 0, 0, 128), (true, true, 2, 1, 0, 128), (true, true, 1, 2, 0, 128),
+            (true, true, 4, 4, 0, 128), (true, true, 6, 6, 0, 128),
+            (true, true, 1, 1, 0x1000, 128), (true, true, 2, 2, 0x1000, 128), (true, true, 1, 1, 0, 64), (true, true, 2, 2, 0, 512)];
         for (p, d, k, v, s, h) in bad {
             assert!(!super::attn_dp4a_pick(p, d, k, v, s, h), "must reject p={p} d={d} k={k} v={v} sel={s} hd={h}");
         }

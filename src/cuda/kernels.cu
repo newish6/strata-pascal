@@ -7911,21 +7911,32 @@ extern "C" __global__ void __launch_bounds__(256, 3) attn_decode_gqa4_128(ATT_AR
     if constexpr (K_MODE == 0 && V_MODE == 0) attn_decode_t<PER, 4, true, true>(q, kc, vc, part, step, sel, nh, nkv, scale, blockIdx.x / nt, win);
 }
 
-// Pascal (sm_61) int8 decode-attention on the q8 cache. Upstream attn_decode_t dequantizes K/V to f16 and does the
-// dot products with FP32 FMAs; on sm_61 __dp4a gives 4 int8 products per instruction, while every f16x2 op of the
-// q8 dequant (sub.rn.f16x2 / mul.rn.f16x2 in ldkv) runs at 1/64 of FP32 rate. This kernel never dequantizes to f16:
-// Q is quantized to int8 per head in shared (scale = maxabs / 127, same recipe as kv_put M == 1), scores are
-// __dp4a chains scaled by q_scale * d_k[block] * scale, and V accumulates in FP32 straight from the int8 codes.
-// Grid, part layout ([acc | max | sum] per head per split), split bounds and the empty-split writes match
-// attn_decode_t, so attn_merge consumes the results unchanged. sel (QSA) is null here by the launcher's contract;
-// win is handled through the base offset exactly as upstream. No cp.async staging: sm_61 has none, rows are read
-// directly from global. Dynamic shared = 8 * hd * 4 bytes (mod.rs): the Q codes plus scales during the loop,
-// the nw * hd FP32 accumulator staging after it.
-#if K_MODE == 1 && V_MODE == 1 && !STRATA_HIP
+// Pascal (sm_61) int8 decode-attention on the quantized caches. Upstream attn_decode_t dequantizes K/V to f16 and
+// does the dot products with FP32 FMAs; on sm_61 __dp4a gives 4 int8 products per instruction, while every f16x2 op
+// of the q8/q4 dequant (sub.rn.f16x2 / mul.rn.f16x2 in ldkv) runs at 1/64 of FP32 rate. This kernel never
+// dequantizes to f16: Q is quantized to int8 per head in shared (scale = maxabs / 127, same recipe as kv_put
+// M == 1), scores are __dp4a chains scaled by q_scale * d_k[block] * scale, and V accumulates in FP32 straight from
+// the int8 codes. Built for the q8 cache (K_MODE == V_MODE == 1) and the q4_0 one (== 2): q4 lanes unpack the two
+// nibbles of every byte into signed codes (nibble - 8, kv_put M == 2) in registers before the dp4a chain, so the
+// same dot/accumulate body serves both. Grid, part layout ([acc | max | sum] per head per split), split bounds and
+// the empty-split writes match attn_decode_t, so attn_merge consumes the results unchanged. sel (QSA) is null here
+// by the launcher's contract; win is handled through the base offset exactly as upstream. No cp.async staging:
+// sm_61 has none, rows are read directly from global. Dynamic shared = 8 * hd * 4 bytes (mod.rs): the Q codes plus
+// scales during the loop, the nw * hd FP32 accumulator staging after it.
+#if ((K_MODE == 1 && V_MODE == 1) || (K_MODE == 2 && V_MODE == 2)) && !STRATA_HIP
+// The 4 signed codes (nibble - 8) of the 4 elements in the low 2 bytes of w, packed one per byte: q4_0's
+// byte j holds element 2j in the low nibble and 2j + 1 in the high one, so a u32 source word is 8 elements.
+__device__ __forceinline__ u32 q4_codes(u32 w) {
+    return ((((w      ) & 0x0fu) - 8u) & 0xffu)
+         | (((((w >>  4) & 0x0fu) - 8u) & 0xffu) <<  8) | (((((w >>  8) & 0x0fu) - 8u) & 0xffu) << 16)
+         | (((((w >> 12) & 0x0fu) - 8u) & 0xffu) << 24);
+}
 template <int PER, int G> __device__ __forceinline__ void attn_decode_dp4a_t(
         const float* q, const u16* kc, const u16* vc, float* part, const int* step,
         int nh, int nkv, float scale, int bx, int win) {
-    constexpr int hd = PER * 32, C = 32, J = C / 8, QW = PER / 4, ROWB = hd + hd / 16;  // q8 row: hd int8 bytes + hd / 32 f16 scales
+    constexpr bool Q4 = K_MODE == 2;  // the guard keeps the halves equal; PER <= 8, so one u32 source load is 8 dims
+    constexpr int hd = PER * 32, C = 32, J = C / 8, QW = PER / 4,
+                  ROWB = (Q4 ? hd / 2 : hd) + hd / 16;  // q8: hd int8 bytes; q4: hd / 2 nibble bytes; + hd / 32 f16 scales
     int base = win > 0 ? max(step[0] + 1 - win, 0) : 0;
     int n_pos = step[0] + 1 - base, ns = gridDim.y, per_s = max((n_pos + ns - 1) / ns, 16);
     int p0 = blockIdx.y * per_s, p1 = min(n_pos, p0 + per_s);
@@ -7981,13 +7992,29 @@ template <int PER, int G> __device__ __forceinline__ void attn_decode_dp4a_t(
         for (int j = 0; j < J; j++) {
             int t = c0 + w * J + j, pos = min(t, p1 - 1);
             size_t ro = ((size_t)pos * nkv + g) * ROWB;
+            if constexpr (Q4) {
+                // One source load per side per row: PER == 4 lanes need 2 nibble bytes (a u16: the byte offset
+                // (w0 % 32) / 2 is only 2-aligned there), PER == 8 lanes 4. q4_codes takes the low half, so at
+                // PER == 4 nothing past the nibble region is read; at the row's last block x == 1 is unused.
+                size_t kn = ro + (w0 / 32) * 16 + (w0 % 32) / 2, so = ro + hd / 2 + 2 * (w0 / 32);
+                u32 ks = PER == 4 ? (u32)*(const u16*)(kb + kn) : *(const u32*)(kb + kn);
+                u32 vs = PER == 4 ? (u32)*(const u16*)(vb + kn) : *(const u32*)(vb + kn);
 #pragma unroll
-            for (int x = 0; x < QW; x++) {
-                kw[j][x] = *(const u32*)(kb + ro + w0 + 4 * x);
-                vw[j][x] = *(const u32*)(vb + ro + w0 + 4 * x);
+                for (int x = 0; x < QW; x++) {
+                    kw[j][x] = q4_codes(x ? ks >> 16 : ks);
+                    vw[j][x] = q4_codes(x ? vs >> 16 : vs);
+                }
+                kd[j] = h2f(*(const u16*)(kb + so));
+                vd[j] = h2f(*(const u16*)(vb + so));
+            } else {
+#pragma unroll
+                for (int x = 0; x < QW; x++) {
+                    kw[j][x] = *(const u32*)(kb + ro + w0 + 4 * x);
+                    vw[j][x] = *(const u32*)(vb + ro + w0 + 4 * x);
+                }
+                kd[j] = h2f(*(const u16*)(kb + ro + hd + 2 * (w0 / 32)));
+                vd[j] = h2f(*(const u16*)(vb + ro + hd + 2 * (w0 / 32)));
             }
-            kd[j] = h2f(*(const u16*)(kb + ro + hd + 2 * (w0 / 32)));
-            vd[j] = h2f(*(const u16*)(vb + ro + hd + 2 * (w0 / 32)));
         }
         // dp4a per head per position; q_scale folds in after the scatter (one multiply per score, not per lane).
         float p[J * G];
