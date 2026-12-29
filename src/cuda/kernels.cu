@@ -7911,6 +7911,183 @@ extern "C" __global__ void __launch_bounds__(256, 3) attn_decode_gqa4_128(ATT_AR
     if constexpr (K_MODE == 0 && V_MODE == 0) attn_decode_t<PER, 4, true, true>(q, kc, vc, part, step, sel, nh, nkv, scale, blockIdx.x / nt, win);
 }
 
+// Pascal (sm_61) int8 decode-attention on the q8 cache. Upstream attn_decode_t dequantizes K/V to f16 and does the
+// dot products with FP32 FMAs; on sm_61 __dp4a gives 4 int8 products per instruction, while every f16x2 op of the
+// q8 dequant (sub.rn.f16x2 / mul.rn.f16x2 in ldkv) runs at 1/64 of FP32 rate. This kernel never dequantizes to f16:
+// Q is quantized to int8 per head in shared (scale = maxabs / 127, same recipe as kv_put M == 1), scores are
+// __dp4a chains scaled by q_scale * d_k[block] * scale, and V accumulates in FP32 straight from the int8 codes.
+// Grid, part layout ([acc | max | sum] per head per split), split bounds and the empty-split writes match
+// attn_decode_t, so attn_merge consumes the results unchanged. sel (QSA) is null here by the launcher's contract;
+// win is handled through the base offset exactly as upstream. No cp.async staging: sm_61 has none, rows are read
+// directly from global. Dynamic shared = 8 * hd * 4 bytes (mod.rs): the Q codes plus scales during the loop,
+// the nw * hd FP32 accumulator staging after it.
+#if K_MODE == 1 && V_MODE == 1 && !STRATA_HIP
+template <int PER, int G> __device__ __forceinline__ void attn_decode_dp4a_t(
+        const float* q, const u16* kc, const u16* vc, float* part, const int* step,
+        int nh, int nkv, float scale, int bx, int win) {
+    constexpr int hd = PER * 32, C = 32, J = C / 8, QW = PER / 4, ROWB = hd + hd / 16;  // q8 row: hd int8 bytes + hd / 32 f16 scales
+    int base = win > 0 ? max(step[0] + 1 - win, 0) : 0;
+    int n_pos = step[0] + 1 - base, ns = gridDim.y, per_s = max((n_pos + ns - 1) / ns, 16);
+    int p0 = blockIdx.y * per_s, p1 = min(n_pos, p0 + per_s);
+    if (p0 >= n_pos) {  // empty split: -INFINITY max, zero sums, exactly the attn_decode_t contract
+        for (int i = 0; i < G; i++)
+            for (int d = threadIdx.x; d < hd + 2; d += blockDim.x)
+                part[((size_t)(bx * G + i) * ns + blockIdx.y) * (hd + 2) + d] = d == hd ? -INFINITY : 0.0f;
+        return;
+    }
+    extern __shared__ float sq[];  // first G * hd bytes: the int8 query codes; sqs: G head scales; after the loop: nw * hd staging
+    __shared__ float ss[G][C], sc[G], sm[G], sl[G];
+    int h0 = bx * G, g = h0 / (nh / nkv), w = threadIdx.x >> 5, lane = threadIdx.x & 31, nw = blockDim.x >> 5, w0 = lane * PER;
+    char* sqa = (char*)sq;
+    float* sqs = sq + (G * hd + 3) / 4;  // G * hd codes occupy G * hd / 4 floats (hd is a multiple of 4)
+    // Warp i quantizes query head i: each lane owns the PER dims of its 32-block, one warp_max spans the head.
+    if (w < G) {
+        const float* qq = q + (size_t)(h0 + w) * hd + w0;
+        float qv[PER], mx = 0.0f;
+#pragma unroll
+        for (int d = 0; d < PER; d++) { qv[d] = qq[d]; mx = fmaxf(mx, fabsf(qv[d])); }
+        mx = warp_max(mx);
+        float s = mx / 127.0f, inv = s == 0.0f ? 0.0f : 1.0f / s;
+        if (lane == 0) sqs[w] = s;
+#pragma unroll
+        for (int d = 0; d < PER; d++) {
+            int v = (int)roundf(qv[d] * inv);
+            sqa[w * hd + w0 + d] = (char)(v < -127 ? -127 : v > 127 ? 127 : v);
+        }
+    }
+    __syncthreads();
+    // One row of Q words per head for the lane's slice; the head scale (sqs) is applied to the score after the scatter.
+    u32 qp[G][QW];
+#pragma unroll
+    for (int i = 0; i < G; i++) {
+        const u32* qwr = (const u32*)sqa + i * (hd / 4) + lane * QW;
+#pragma unroll
+        for (int x = 0; x < QW; x++) qp[i][x] = qwr[x];
+    }
+    // All lanes of a warp share the 32-block of their dims: w0 / 32 is one d_k / d_v per lane per row.
+    float acc[G][PER], m[G], l[G];
+#pragma unroll
+    for (int i = 0; i < G; i++) {
+        m[i] = -INFINITY; l[i] = 0.0f;
+#pragma unroll
+        for (int d = 0; d < PER; d++) acc[i][d] = 0.0f;
+    }
+    const char* kb = (const char*)kc;
+    const char* vb = (const char*)vc;
+    for (int c0 = p0; c0 < p1; c0 += C) {
+        u32 kw[J][QW], vw[J][QW];
+        float kd[J], vd[J];
+#pragma unroll
+        for (int j = 0; j < J; j++) {
+            int t = c0 + w * J + j, pos = min(t, p1 - 1);
+            size_t ro = ((size_t)pos * nkv + g) * ROWB;
+#pragma unroll
+            for (int x = 0; x < QW; x++) {
+                kw[j][x] = *(const u32*)(kb + ro + w0 + 4 * x);
+                vw[j][x] = *(const u32*)(vb + ro + w0 + 4 * x);
+            }
+            kd[j] = h2f(*(const u16*)(kb + ro + hd + 2 * (w0 / 32)));
+            vd[j] = h2f(*(const u16*)(vb + ro + hd + 2 * (w0 / 32)));
+        }
+        // dp4a per head per position; q_scale folds in after the scatter (one multiply per score, not per lane).
+        float p[J * G];
+#pragma unroll
+        for (int j = 0; j < J; j++) {
+            int dots[G];
+#pragma unroll
+            for (int i = 0; i < G; i++) {
+                dots[i] = 0;
+#pragma unroll
+                // (int) casts: with u32 words NVRTC sees (u32, u32, int) as an exact tie between the int and the
+                // unsigned __dp4a overloads; the int form then matches exactly, char4/uchar4 stay worse than either.
+                for (int x = 0; x < QW; x++) dots[i] = __dp4a((int)qp[i][x], (int)kw[j][x], dots[i]);
+            }
+#pragma unroll
+            for (int i = 0; i < G; i++) p[j * G + i] = (float)dots[i] * kd[j];
+        }
+        {
+            constexpr int L = 32 / (J * G);  // lanes holding each score
+            float s = warp_sum_scatter<J * G>(p);
+            int k = lane / L, j = k / G;
+            if (lane % L == 0) ss[k % G][w * J + j] = c0 + w * J + j < p1 ? s * scale * sqs[k % G] : -INFINITY;
+        }
+        __syncthreads();
+        if (w < G) {  // online softmax per head: warp w owns head w's C scores of this chunk
+            float s = ss[w][lane], mn = fmaxf(m[w], warp_max(s)), e = expf(s - mn), cs = expf(m[w] - mn);
+            ss[w][lane] = e;
+            l[w] = l[w] * cs + warp_sum(e); m[w] = mn;
+            if (lane == 0) sc[w] = cs;
+        }
+        __syncthreads();
+#pragma unroll
+        for (int i = 0; i < G; i++) {
+            float cs = sc[i];
+#pragma unroll
+            for (int d = 0; d < PER; d++) acc[i][d] *= cs;
+        }
+#pragma unroll
+        for (int j = 0; j < J; j++)
+#pragma unroll
+            for (int i = 0; i < G; i++) {
+                float ev = ss[i][w * J + j] * vd[j];  // e == 0 for padded rows (ss was -INFINITY), V needs no masking
+#pragma unroll
+                for (int x = 0; x < QW; x++) {
+                    u32 v = vw[j][x];
+                    acc[i][4 * x + 0] = fmaf(ev, (float)((int)(v << 24) >> 24), acc[i][4 * x + 0]);
+                    acc[i][4 * x + 1] = fmaf(ev, (float)((int)(v << 16) >> 24), acc[i][4 * x + 1]);
+                    acc[i][4 * x + 2] = fmaf(ev, (float)((int)(v << 8) >> 24), acc[i][4 * x + 2]);
+                    acc[i][4 * x + 3] = fmaf(ev, (float)((int)v >> 24), acc[i][4 * x + 3]);
+                }
+            }
+        __syncthreads();  // every lane has read its ss row: the next chunk's scatter must not clobber it (upstream's bottom barrier)
+    }
+    if (w < G && lane == 0) { sm[w] = m[w]; sl[w] = l[w]; }
+    // Stage one head's warp partials at a time in the freed query region (nw * hd floats = the whole allocation).
+    float* sacc = sq;
+    __syncthreads();
+#pragma unroll
+    for (int i = 0; i < G; i++) {
+        for (int d = 0; d < PER; d++) sacc[w * hd + w0 + d] = acc[i][d];
+        __syncthreads();
+        float* pp = part + ((size_t)(h0 + i) * ns + blockIdx.y) * (hd + 2);
+        for (int d = threadIdx.x; d < hd; d += blockDim.x) {
+            float o = 0.0f;
+            for (int k = 0; k < nw; k++) o += sacc[k * hd + d];
+            pp[d] = o;
+        }
+        if (threadIdx.x == 0) { pp[hd] = sm[i]; pp[hd + 1] = sl[i]; }
+        __syncthreads();
+    }
+}
+
+#define ATT_RUN_DP4A(G) attn_decode_dp4a_t<PER, G>(q, kc, vc, part, step, nh, nkv, scale, blockIdx.x / nt, win)
+// Same regime split as DEF_ATT: the plain entry runs G = 1 below gq_min, the gqa entry picks the group size from
+// nh * nt / gridDim.x. The launcher uses these only when sel == nullptr and hd in {128, 256}.
+#define DEF_ATT_DP4A(HD)                                                                                       \
+    extern "C" __global__ void attn_decode_dp4a_##HD(ATT_ARGS) {                                               \
+        constexpr int PER = HD / 32; ATT_TOK                                                                   \
+        if (step[0] + 1 < gq_min) ATT_RUN_DP4A(1);                                                             \
+    }                                                                                                          \
+    extern "C" __global__ void attn_decode_dp4a_gqa_##HD(ATT_ARGS) {                                           \
+        constexpr int PER = HD / 32; ATT_TOK                                                                   \
+        if (step[0] + 1 < gq_min) return;                                                                      \
+        switch (nh * nt / gridDim.x) {                                                                         \
+            case 1: ATT_RUN_DP4A(1); break;                                                                    \
+            case 2: ATT_RUN_DP4A(2); break;                                                                    \
+            case 4: if constexpr (PER <= 16) ATT_RUN_DP4A(4); break;                                           \
+            case 8: if constexpr (PER <= 8) ATT_RUN_DP4A(8); break;                                            \
+        }                                                                                                      \
+    }
+DEF_ATT_DP4A(128) DEF_ATT_DP4A(256)
+#else
+// The loader resolves these names unconditionally; on every other cache mode (and on HIP, which has no __dp4a
+// path here) mod.rs never launches them, so an empty body is enough.
+extern "C" __global__ void attn_decode_dp4a_128(ATT_ARGS) {}
+extern "C" __global__ void attn_decode_dp4a_256(ATT_ARGS) {}
+extern "C" __global__ void attn_decode_dp4a_gqa_128(ATT_ARGS) {}
+extern "C" __global__ void attn_decode_dp4a_gqa_256(ATT_ARGS) {}
+#endif
+
 // grid = query heads: out = (sum of split partials) / (sum of split sums) * sigmoid(gate), gate skipped when qg is null. Split 0 is never empty.
 // xq not null: out is also quantized there as quant_xq does (not under LLAMA_Q8, whose scales span 256 values).
 extern "C" __global__ void attn_merge(const float* part, const float* qg, float* out, int hd, int ns, const int* step,
