@@ -3522,6 +3522,65 @@ mod tests {
         dp4a_decode_parity(2);
     }
 
+    /// Kernel-level decode-attention throughput on the card: the dp4a kernels versus the FP32 CUDA-core fallback
+    /// (decode + the shared attn_merge per iteration, cache quantized once) at hd 128, NH 32, NKV 8. A Pascal
+    /// end-to-end bench cannot show the attention delta when the model has a QSA indexer (sel is never 0), so
+    /// these are the honest kernel numbers. Manual: STRATA_DP4A_BENCH=1 cargo test --release --lib
+    /// cuda_attn_dp4a_throughput -- --nocapture.
+    #[test]
+    fn cuda_attn_dp4a_throughput() {
+        if std::env::var("STRATA_DP4A_BENCH").is_err() || !unsafe { sys::is_culib_present() } {
+            eprintln!("skipping: STRATA_DP4A_BENCH is not set (or no CUDA driver)");
+            return;
+        }
+        const NH: usize = 32;
+        const NKV: usize = 8;
+        const HD: usize = 128;
+        let scale = 1.0f32 / (HD as f32).sqrt();
+        let n = NKV * HD;
+        for m in [1u32, 2] {
+            let gpu = Gpu::with_kv_modes(0, m, m).expect("CUDA dp4a throughput bench");
+            let g: &dyn Backend = &gpu;
+            let q: Vec<f32> = (0..NH * HD).map(|i| (i as f32 * 0.71).sin() * 0.4).collect();
+            let (gq, gz, gs) = (g.alloc(4 * q.len()).unwrap(), g.alloc(4).unwrap(), g.alloc(8).unwrap());
+            let (gpart, gout) = (g.alloc(4 * NH * ATT_SPLITS * (HD + 2)).unwrap(), g.alloc(4 * q.len()).unwrap());
+            g.put(&q, &gq, 0).unwrap();
+            g.put(&[0i32], &gz, 0).unwrap();
+            for rows in [8192usize, 32768] {
+                g.put(&[rows as i32 - 1, 0], &gs, 0).unwrap();
+                let v: Vec<f32> = (0..rows * n).map(|i| (i as f32 * 0.0013).sin() * 0.5).collect();
+                let (gk, gv) = (g.alloc(4 * v.len()).unwrap(), g.alloc(4 * v.len()).unwrap());
+                g.put(&v, &gk, 0).unwrap(); g.put(&v, &gv, 0).unwrap();
+                let (ck, cv) = (g.alloc(2 * super::kv_mode_words(m, rows * n, HD)).unwrap(),
+                    g.alloc(2 * super::kv_mode_words(m, rows * n, HD)).unwrap());
+                g.kv_store(gk.addr(), gv.addr(), ck.addr(), cv.addr(), n, rows, gz.addr(), HD).unwrap();
+                let run = |name: &str, gq_min: i32| -> anyhow::Result<()> {
+                    let (gx, gy) = if gq_min == 0 { (NH as u32 / 4, ATT_SPLITS as u32) } else { (NH as u32, ATT_SPLITS_1 as u32) };
+                    launch!(&gpu, name, cfg((gx, gy), 256, (8 * HD * 4) as u32),
+                        gq.addr(), ck.addr(), cv.addr(), gpart.addr(), gs.addr(), NH as i32, NKV as i32, HD as i32,
+                        scale, gq_min, (NH * ATT_SPLITS * (HD + 2)) as i32, 1i32, 0u64, 0i32, 0u64, 0i32, 0u64);
+                    launch!(&gpu, "attn_merge", LaunchConfig { grid_dim: (NH as u32, 1, 1), block_dim: (256, 1, 1), shared_mem_bytes: 0 },
+                        gpart.addr(), 0u64, gout.addr(), HD as i32, ATT_SPLITS as i32, gs.addr(), ATT_SPLITS_1 as i32, gq_min, 0u64, 0u64);
+                    Ok(())
+                };
+                for gq_min in [i32::MAX, 0] {
+                    let suf = if gq_min == 0 { "_gqa" } else { "" };
+                    let mut out = Vec::new();
+                    for name in [format!("attn_decode{suf}_{HD}"), format!("attn_decode_dp4a{suf}_{HD}")] {
+                        for _ in 0..10 { run(&name, gq_min).unwrap(); }
+                        g.sync().unwrap();
+                        let iters = 200u32;
+                        let t0 = std::time::Instant::now();
+                        for _ in 0..iters { run(&name, gq_min).unwrap(); }
+                        g.sync().unwrap();
+                        out.push(iters as f64 / t0.elapsed().as_secs_f64());
+                    }
+                    eprintln!("dp4a attention bench (kv {m}, ctx {rows}, gq_min {gq_min}): fallback {:.0}, dp4a {:.0} tok/s, x{:.2}", out[0], out[1], out[1] / out[0]);
+                }
+            }
+        }
+    }
+
     #[test]
     fn prune_ptx_drops_only_stale_ptx() {
         let d = std::env::temp_dir().join(format!("strata_prune_{}", std::process::id()));

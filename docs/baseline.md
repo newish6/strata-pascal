@@ -33,7 +33,7 @@ Model: `Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf` (11.70 GiB).
 MTP does not help llama.cpp on this machine: the extra MTP layer forces more experts to the CPU,
 and the loss outweighs the gain from accepted drafts.
 
-## Gate for RustingStrata v1
+## Gate for Strata-Pascal v1
 
 - Decode: faster than **67 tok/s** (llama.cpp best; its MTP is slower than plain decode here).
 - Prefill: at least **1017 tok/s** at 4K.

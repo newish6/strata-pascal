@@ -31,11 +31,11 @@ The target is the whole Qwen family: `qwen35`, `qwen35moe`, `qwen4exp`, `qwen3ne
 
 ```bash
 # The first mmproj*.gguf next to the model is used
-rustingstrata generate --model model.gguf --image photo.png --prompt "Describe this picture: <image>"
+strata-pascal generate --model model.gguf --image photo.png --prompt "Describe this picture: <image>"
 
-rustingstrata chat --model model.gguf --mmproj mmproj.gguf --image photo.png
+strata-pascal chat --model model.gguf --mmproj mmproj.gguf --image photo.png
 
-rustingstrata serve --model model.gguf --mmproj mmproj.gguf --gpu
+strata-pascal serve --model model.gguf --mmproj mmproj.gguf --gpu
 ```
 
 | Flag | Default | Meaning |
@@ -142,7 +142,7 @@ video goes where the prompt has `<video>`, else before it; `chat` attaches it to
 
 ## Not working or planned
 
-- GLM-4V and DeepSeek-OCR projectors are rejected. RustingStrata has no matching text forward for them.
+- GLM-4V and DeepSeek-OCR projectors are rejected. Strata-Pascal has no matching text forward for them.
 - DeepSeek V4.1-Flash-1017 and GLM-5.3 take text only.
 - Audio projectors are out of scope.
 

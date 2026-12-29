@@ -1,4 +1,4 @@
-//! The small HTTP/1.1 subset `rustingstrata serve` speaks (std::net, one request per connection) and its chat request.
+//! The small HTTP/1.1 subset `strata-pascal serve` speaks (std::net, one request per connection) and its chat request.
 
 use crate::chat::{Json, Msg, tool_def};
 use anyhow::{Context, bail};
@@ -497,7 +497,7 @@ pub const KATEX: &[(&str, &str, &[u8])] = &[
     ("fonts/KaTeX_Typewriter-Regular.woff2", "font/woff2", include_bytes!("web/katex/fonts/KaTeX_Typewriter-Regular.woff2")),
 ];
 
-/// A file of the PascalStrata web UI (`serve --web-dir`, the built `web/dist`) for a GET path: `/` is index.html,
+/// A file of the Strata-Pascal web UI (`serve --web-dir`, the built `web/dist`) for a GET path: `/` is index.html,
 /// anything else a regular file inside the folder. No `..`, no absolute paths, no escaping the folder through a
 /// symlink. Returns (content type, bytes, cacheable): hashed `assets/` files may be cached, index.html not.
 pub fn web_asset(dir: &std::path::Path, path: &str) -> Option<(&'static str, Vec<u8>, bool)> {
@@ -1259,7 +1259,7 @@ pub struct Last {
     pub finish: String,
 }
 
-/// Totals of answered chat requests for one model or one API key, kept across server runs (`rustingstrata stats`).
+/// Totals of answered chat requests for one model or one API key, kept across server runs (`strata-pascal stats`).
 #[derive(Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Totals {
@@ -1274,7 +1274,7 @@ pub struct Totals {
     pub last: u64,
 }
 
-/// The file behind `rustingstrata stats`: totals by model and by key name ("open" without `--api-keys`).
+/// The file behind `strata-pascal stats`: totals by model and by key name ("open" without `--api-keys`).
 #[derive(Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Usage {
@@ -1320,7 +1320,7 @@ impl Usage {
         Ok(std::fs::rename(&tmp, path)?)
     }
 
-    /// The table `rustingstrata stats` prints.
+    /// The table `strata-pascal stats` prints.
     pub fn table(&self) -> String {
         let n = |v: u64| match v {
             v if v >= 1_000_000_000 => format!("{:.2}B", v as f64 / 1e9),

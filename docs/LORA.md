@@ -9,8 +9,8 @@ Contributed by [@jazir555](https://github.com/jazir555) in
 ## Usage
 
 ```bash
-rustingstrata generate --model MODEL.gguf --lora ADAPTER.gguf --prompt "..." -n 50
-rustingstrata serve --model MODEL.gguf --lora ADAPTER.gguf:0.8 --ctx 32768
+strata-pascal generate --model MODEL.gguf --lora ADAPTER.gguf --prompt "..." -n 50
+strata-pascal serve --model MODEL.gguf --lora ADAPTER.gguf:0.8 --ctx 32768
 ```
 
 | Flag | Default | Meaning |

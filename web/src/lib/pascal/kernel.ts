@@ -127,7 +127,7 @@ template __global__ void pascal_flash_decode_dp4a<128>(
 `;
 
 export const SCHEDULE_RS = `// pascalstrata/src/schedule.rs
-// The step RustingStrata does not take on a 6 GB sm_61 card.
+// The step the FP32 fallback does not take on a 6 GB sm_61 card.
 
 pub struct PascalStep {
     pub splits: u32,

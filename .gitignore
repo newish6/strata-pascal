@@ -16,3 +16,7 @@ web/.env.*
 /docs/LOOP_LOG.md
 /docs/superpowers/
 /DeepSeekAndGLMOptimizePlan.md
+
+web/dist/
+
+web/dist/

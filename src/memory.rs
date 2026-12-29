@@ -1223,7 +1223,7 @@ mod tests {
     use super::*;
 
     // Fork governor test -> general governor equivalent test mapping
-    // (fork = Kaleidoscope quant RustingStrata/src/memory.rs tests):
+    // (fork = Kaleidoscope quant upstream/src/memory.rs tests):
     // - quota_step_scales_with_excess_under_pressure
     //   -> quota_step_scales_with_excess_under_pressure (present, verbatim)
     // - governor_accounting_counts_evict_once_and_locked_inside_file_room

@@ -1114,7 +1114,7 @@ fn serve_allows_configured_host_names() {
     let dir = std::env::temp_dir().join(format!("strata-host-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
         .args(["serve", "--addr", &addr, "--allowed-hosts", "ai-server.lan"])
         .arg("--models-dir").arg(&dir)
         .env_remove("STRATA_API_KEY").env_remove("STRATA_ALLOWED_HOSTS")
@@ -1143,7 +1143,7 @@ fn serve_without_a_model() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("keys.txt"), "acme acme-0123456789abcdef\n").unwrap();
     let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
         .args(["serve", "--addr", &addr, "--api-key", "root-0123456789abcdef", "--api-keys"]).arg(dir.join("keys.txt"))
         .arg("--models-dir").arg(&dir).current_dir(&dir).stderr(std::process::Stdio::null()).spawn().unwrap();
     // The status line and body of one request.
@@ -1273,7 +1273,7 @@ fn serve_without_a_model() {
 #[test]
 fn serve_rejects_a_bad_parallel_count() {
     for n in ["0", "256"] {
-        let out = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
             .args(["serve", "--addr", "127.0.0.1:0", "--parallel", n])
             .output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
@@ -1300,7 +1300,7 @@ fn serve_slot_save_restore() {
     std::fs::create_dir_all(&dir).unwrap();
     for parallel in ["1", "2"] {
         let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-        let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+        let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
             .args(["serve", "--model"]).arg(&model)
             .args(["--gpu", "--backend", "cuda", "--ctx", "1024", "--parallel", parallel, "--fixed-experts", "--cache-ram", "0", "--addr", &addr, "--slot-save-path"]).arg(&dir)
             .spawn().unwrap();
@@ -1390,7 +1390,7 @@ fn serve_parallel_smoke() {
     };
     let slots = if minicpm5 { 6 } else { 2 };
     let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"));
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"));
     command
         .args(["serve", "--model"]).arg(&model)
         .args(["--gpu", "--backend", "cuda", "--kv", "q8", "--ctx", "512", "--parallel", &slots.to_string(), "--addr", &addr]);
@@ -1545,7 +1545,7 @@ fn serve_mcp_routes() {
     let echo = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/mcp_echo.py");
     std::fs::write(dir.join("mcp.json"), serde_json::json!({"mcpServers": {"echo": {"command": "python3", "args": [echo]}}}).to_string()).unwrap();
     let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
         .args(["serve", "--addr", &addr, "--api-key", "root-0123456789abcdef", "--api-keys"]).arg(dir.join("keys.txt"))
         .arg("--models-dir").arg(&dir).arg("--mcp").arg(dir.join("mcp.json")).stderr(std::process::Stdio::null()).spawn().unwrap();
     let req = |method: &str, path: &str, key: &str, ctype: &str, body: &str| -> (String, String) {
@@ -1594,7 +1594,7 @@ fn serve_project_routes() {
     std::fs::create_dir_all(&real).unwrap();
     std::fs::write(dir.join("keys.txt"), "acme acme-0123456789abcdef\n").unwrap();
     let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
         .args(["serve", "--addr", &addr, "--api-key", "root-0123456789abcdef", "--api-keys"]).arg(dir.join("keys.txt"))
         .arg("--models-dir").arg(&dir).arg("--mcp").arg(dir.join("mcp.json")).stderr(std::process::Stdio::null()).spawn().unwrap();
     let req = |method: &str, path: &str, key: &str, body: &str| -> (String, serde_json::Value) {
@@ -1647,7 +1647,7 @@ fn keyless_mcp_routes_refuse_a_proxy() {
     let dir = std::env::temp_dir().join(format!("strata-serve-mcp-keyless-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
         .args(["serve", "--addr", &addr, "--allowed-hosts", "chat.example.com", "--models-dir"]).arg(&dir).arg("--mcp").arg(dir.join("mcp.json"))
         .stderr(std::process::Stdio::null()).spawn().unwrap();
     let get = |headers: &str| -> String {
@@ -1789,7 +1789,7 @@ fn serve_body_too_large_reaches_client_and_respects_max_body() {
     use std::io::{Read, Write};
 
     // `--max-body 0` exits non-zero before loading a model.
-    let bad = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+    let bad = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
         .args(["serve", "--addr", "127.0.0.1:0", "--max-body", "0"])
         .output().unwrap();
     let bad_err = String::from_utf8_lossy(&bad.stderr);
@@ -1800,7 +1800,7 @@ fn serve_body_too_large_reaches_client_and_respects_max_body() {
     std::fs::create_dir_all(&dir).unwrap();
     let log_path = dir.join("stderr.log");
     let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
         .args(["serve", "--addr", &addr, "--cors-origin", "https://app.example", "--models-dir"]).arg(&dir)
         .stderr(std::fs::File::create(&log_path).unwrap()).spawn().unwrap();
 
@@ -1859,7 +1859,7 @@ fn serve_body_too_large_reaches_client_and_respects_max_body() {
     let dir2 = std::env::temp_dir().join(format!("strata-serve-max-body-raised-{}", std::process::id()));
     std::fs::create_dir_all(&dir2).unwrap();
     let addr2 = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-    let mut p2 = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+    let mut p2 = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
         .args(["serve", "--addr", &addr2, "--max-body", "10", "--models-dir"]).arg(&dir2)
         .stderr(std::process::Stdio::null()).spawn().unwrap();
     let r2 = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1958,7 +1958,7 @@ fn serve_auto_unload_loads_again_on_a_chat() {
     use std::io::{Read, Write};
     for parallel in ["1", "2"] {
     let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
         .args(["serve", "--model"]).arg(&model)
         .args(["--gpu", "--backend", "cuda", "--ctx", "512", "--auto-unload", "2", "--parallel", parallel, "--addr", &addr])
         .spawn().unwrap();
@@ -2011,7 +2011,7 @@ fn serve_manual_unload_loads_again_on_a_chat() {
     use std::io::{Read, Write};
     for parallel in ["1", "2"] {
         let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-        let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+        let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
             .args(["serve", "--model"]).arg(&model)
             .args(["--gpu", "--backend", "cuda", "--ctx", "512", "--parallel", parallel, "--addr", &addr,
                 "--api-key", "root-0123456789abcdef", "--alias", "manual-test"])
@@ -2171,7 +2171,7 @@ fn serve_answers_an_image_it_cannot_use_with_a_400() {
     };
     use std::io::{Read, Write};
     let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
         .args(["serve", "--model"]).arg(&model)
         .args(["--mmproj", "none", "--ctx", "512", "--addr", &addr])
         .spawn().unwrap();
@@ -2240,7 +2240,7 @@ fn serve_router_dedup_per_model_image_and_load_validation() {
         std::fs::write(dir.join(f), b"GGUFjunk").unwrap();
     }
 
-    let cache = dir.join("rusting_strata");
+    let cache = dir.join("strata_pascal");
     std::fs::create_dir_all(&cache).unwrap();
     std::fs::write(cache.join("strata-a-vulkan-dev0-1.json"), "{}").unwrap();
     let router = cfg.join("router.toml");
@@ -2250,7 +2250,7 @@ fn serve_router_dedup_per_model_image_and_load_validation() {
     )).unwrap();
     let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
     let key = "root-0123456789abcdef";
-    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+    let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
         .env("XDG_CACHE_HOME", &dir)
         .args(["serve", "--router"]).arg(&router)
         .args(["--addr", &addr, "--api-key", key, "--models-dir"]).arg(&dir)
@@ -2349,7 +2349,7 @@ fn serve_router_section_name_beats_filename() {
         std::fs::write(&router, config.concat()).unwrap();
         let addr = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
         let key = "root-0123456789abcdef";
-        let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+        let mut p = std::process::Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
             .args(["serve", "--router"]).arg(&router).args(["--addr", &addr.to_string(), "--api-key", key, "--models-dir"]).arg(&dir)
             .stderr(std::process::Stdio::null()).spawn().unwrap();
         let result = std::panic::catch_unwind(|| {
@@ -2585,7 +2585,7 @@ fn with_tiny_server(test: impl FnOnce(&dyn Fn(&str, &str, &str) -> String)) {
     let server_log = || fs::read_to_string(&log).unwrap_or_default();
     let (addr, _child) = (1..=3).find_map(|attempt| {
         let addr = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        let mut child = TestChild(Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+        let mut child = TestChild(Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
             .args(["serve", "--model", "test.gguf", "--models-dir", ".", "--addr", &addr.to_string(), "--ctx", "4096", "--threads", "2"])
             .current_dir(&dir.0).env("XDG_DATA_HOME", &dir.0).env("XDG_CACHE_HOME", &dir.0).env("RAYON_NUM_THREADS", "2")
             .env_remove("STRATA_API_KEY").env("NO_COLOR", "1").stdout(Stdio::null())
@@ -2600,7 +2600,7 @@ fn with_tiny_server(test: impl FnOnce(&dyn Fn(&str, &str, &str) -> String)) {
                 && let Some((head, body)) = reply.split_once("\r\n\r\n")
                 && head.starts_with("HTTP/1.1 200 ")
                 && let Ok(v) = serde_json::from_str::<Value>(body)
-                && v["service"] == "rustingstrata" && v["model"] == "test"
+                && v["service"] == "strata-pascal" && v["model"] == "test"
                 && child.0.try_wait().unwrap().is_none()
             { return Some((addr, child)); }
             std::thread::sleep(Duration::from_millis(50));
@@ -2877,7 +2877,7 @@ fn serve_cvec_toggles_between_requests_with_same_prompt() {
     let server_log = || fs::read_to_string(&log).unwrap_or_default();
     let (addr, _child) = (1..=3).find_map(|attempt| {
         let addr = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        let mut child = TestChild(Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+        let mut child = TestChild(Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
             .args(["serve", "--model", "test.gguf", "--control-vector", "cvec.gguf", "--models-dir", ".", "--addr", &addr.to_string(), "--ctx", "4096", "--threads", "2"])
             .current_dir(&dir.0).env("XDG_DATA_HOME", &dir.0).env("XDG_CACHE_HOME", &dir.0).env("RAYON_NUM_THREADS", "2")
             .env_remove("STRATA_API_KEY").env("NO_COLOR", "1").stdout(Stdio::null())
@@ -2892,7 +2892,7 @@ fn serve_cvec_toggles_between_requests_with_same_prompt() {
                 && let Some((head, body)) = reply.split_once("\r\n\r\n")
                 && head.starts_with("HTTP/1.1 200 ")
                 && let Ok(v) = serde_json::from_str::<Value>(body)
-                && v["service"] == "rustingstrata" && v["model"] == "test"
+                && v["service"] == "strata-pascal" && v["model"] == "test"
                 && child.0.try_wait().unwrap().is_none()
             { return Some((addr, child)); }
             std::thread::sleep(Duration::from_millis(50));

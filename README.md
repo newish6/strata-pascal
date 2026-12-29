@@ -1,211 +1,94 @@
-# RustingStrata
+# Strata-Pascal
 
-[![Reviewed by Aletheore](https://img.shields.io/badge/Reviewed%20by-Aletheore-16140F)](https://aletheore.com)
+Pure-Rust GGUF inference engine tuned for **NVIDIA Pascal** (`sm_60`/`sm_61`: GTX 10xx, GTX 16xx, Tesla P40/P100),
+for MoE models that do not fit in VRAM. Experts that miss VRAM stream from RAM/disk and compute on the CPU while the
+GPU runs the rest — no C++ build step, no ggml. CUDA kernels are compiled at first run with NVRTC, so there is no
+`nvcc` dependency at build time. Based on [RustingStrata](LICENSE.md) by Vasyl Trefilov.
 
-RustingStrata is a pure-Rust inference engine for GGUF models, built for MoE models that do not fit in VRAM. Experts
-that do not fit in VRAM run on the CPU at the same time as the GPU work. It runs on CUDA and Vulkan with no C++ build
-step and no ggml, and it has a chat page and an OpenAI-compatible server.
+## Why a Pascal fork
 
-Supported models: [Qwen3](docs/MODELS.md#qwen-models), [Qwen3-Next](docs/MODELS.md#qwen-models),
-[Qwen3.5/3.6](docs/MODELS.md#qwen-models), [Qwen3.8-Flash-Next](docs/MODELS.md#qwen-models),
-[Qwen4-35B-A3B](docs/MODELS.md#qwen4-35b-a3b-ud-q5_k_m-395-gb), [MiniCPM5](docs/MODELS.md#minicpm5-15b-a25b),
-[Recursive Flint](docs/MODELS.md#recursive-flint), [Gemma 4](docs/MODELS.md#gemma-4-26b-a4b-ud-q4_k_xl-17-gb),
-[DeepSeek-V4.1-Flash](docs/MODELS.md#deepseek-v41-flash-iq2_xxs-249-gb),
-[GLM-5.3-Flash](docs/MODELS.md#glm-53-flash-ud-q2_k_xl-119-gb),
-[Hy4-flash](docs/MODELS.md#hy4-flash-iq2_siq2_xxs-85-gb), [Hy4.1-flash](docs/MODELS.md#hy41-flash),
-[Inkling 2 Mini](docs/MODELS.md#inkling-2-mini-iq4_nl-176-gb),
-[Kolibri 1.1](docs/MODELS.md#kolibri-11-q4_k_m-434-gb),
-[GigaChat 4](docs/MODELS.md#gigachat-4-37b-a4b-q4_k_m-23-gb),
-[Muse Glimmer 1.5](docs/MODELS.md#muse-glimmer-15-30b),
-[NemoChonk Nano](docs/MODELS.md#nemochonk-nano-95b-a7b-iq2_m-35-gb-q4_k_m-59-gb-mxfp4-60-gb),
-[SparkV1.1 50M](docs/MODELS.md#sparkv11-50m-chat), [Spark V1 10M](docs/MODELS.md#sparkv1-10m-a7m)
-and [Ternary Bonsai 2](docs/MODELS.md#ternary-bonsai-2-2b-and-9b-ptq1_0).
-The GGUF types and the notes for each model are in [docs/MODELS.md](docs/MODELS.md).
+Pascal is the last consumer architecture without fast FP16: `h2/h4fma` f16x2 math runs at 1/64 rate, there is no
+`cp.async`, no bf16, and 6 GB of VRAM. The stock attention dequant path (`ldkv` with f16x2) and FP32 decode-attention
+grind on it. Strata-Pascal moves both hot paths to integers:
 
-Version 1.9.1.
+- **`__dp4a` int8 decode-attention** for the `q8_0` and `q4_0` KV caches. Q is quantized to int8 per head, K codes are
+  read as raw int8 bytes (q8_0) or unpacked from nibbles into int8 codes in registers (q4_0), and four dot-products
+  per instruction run on the integer units. Online softmax and the FP32 `V` accumulation never touch f16x2, so nothing
+  goes through the slow 1/64-rate path. Grid, split buffer and `attn_merge` are identical to the FP32 kernels, so
+  split-KV decode, GQA (`G = 2/4/8`) and `hd = 128/256` work unchanged.
+- **dp4a GEMM paths** for quantized weights (`gemmi_q4_k`, `gemmis_q8_0`) instead of the dequant-and-FMA loops.
+- **MoE expert offload**: VRAM → RAM → disk, with the CPU expert lane overlapping GPU attention; profiled per-model
+  and calibrated (`calibrate`).
+- **Web UI** (`web/`): chat, settings and the roofline scheduling workbench served by `serve`, plus an
+  OpenAI/Anthropic-compatible API.
+
+The dp4a attention kernels activate automatically on Pascal when the KV cache is `q8_0`/`q4_0` and the layer is dense
+attention; models with a QSA indexer (`qwen4exp`) keep the sparse-attention path. `STRATA_NO_DP4A=1` turns the whole
+dp4a lane off.
+
+## Build
+
+Requirements: Rust (MSVC toolchain on Windows), a CUDA installation providing `nvrtc64_120_0.dll` (12.x) for the
+runtime kernel compile, Node only for the web UI.
+
+```sh
+cargo build --release                     # target/release/strata-pascal(.exe)
+cd web && npm install && npm run build    # optional: web/dist for the `serve` UI
+```
+
+First GPU run compiles the kernels with NVRTC (~5 min, cached); `--gpu` picks CUDA or Vulkan.
+
+```sh
+# generate
+target/release/strata-pascal generate --gpu --model model.gguf --ctx 8192 --kv q4 --prompt "..." -n 256
+
+# OpenAI-compatible server with the web UI at /
+target/release/strata-pascal serve --gpu --models-dir D:\models
+
+# prefill / decode benchmark
+target/release/strata-pascal bench --gpu --model model.gguf --kv q4 --pp 512,4096 --tg 128 --reps 2
+```
 
 ## Numbers
 
-Qwen3.6-35B-A3B on an RTX 3060 12 GB (Ryzen 5 7600X, 32 GB RAM), CUDA, greedy, against llama.cpp tuned for the same
-file. Neither file fits in VRAM.
+GTX 1060 6 GB (Pascal `sm_61`), CUDA 12.9. Greedy, real files, no cherry-picking.
 
-| | RustingStrata | llama.cpp |
-|---|---|---|
-| UD-Q5_K_M (25.2 GiB), decode after a 4K prompt | **80.5 tok/s** | 64.4 |
-| UD-Q5_K_M, prefill of a 4K prompt | **1530 tok/s** | 1118-1122 |
-| UD-Q2_K_XL (11.7 GiB), decode after a 4K prompt | **113.4 tok/s** | 66.5 |
-| UD-Q2_K_XL, prefill of a 4K prompt | 2216 tok/s | ~2236 |
+**Decode-attention kernels** (`attn_decode_dp4a_*` vs the FP32 fallback, 32 Q / 8 KV heads, `hd = 128`, the full
+decode step incl. `attn_merge`, tokens/s). The kernel-level bench is also reproducible:
+`STRATA_DP4A_BENCH=1 cargo test --release --lib cuda_attn_dp4a_throughput -- --nocapture`.
 
-### Many users at once
+| KV cache | ctx | fallback tok/s | dp4a tok/s | speedup |
+|---|---|---|---|---|
+| q8_0 | 8 192 | 245 | 2 463 | **×10.0** |
+| q8_0 | 32 768 | 62 | 668 | **×10.8** |
+| q8_0 (GQA regime) | 32 768 | 222 | 1 109 | ×5.0 |
+| q4_0 | 8 192 | 1 242 | 1 907 | ×1.5 |
+| q4_0 | 32 768 | 322 | 513 | **×1.6** |
+| q4_0 (GQA regime) | 32 768 | 768 | 1 239 | ×1.6 |
 
-`serve --parallel N` decodes the requests together in one batched forward (CUDA). The table is total decode tok/s on
-the same machine. The load script is `tools/loadtest.py`: N streamed chats at once, 128 reply tokens each, greedy.
+Parity against the FP32 kernels on device: `max_abs ≤ 1.6e-5`, relative RMS ≤ 4e-4 at `hd = 128/256`, both GQA
+regimes, odd contexts (crossing split bounds).
 
-| Clients | Qwen3-4B, RustingStrata (Q4_K_M) | Qwen3-4B, vLLM 0.33 (bf16) | Qwen3.6-35B-A3B UD-Q5_K_M, RustingStrata |
-|---:|---:|---:|---:|
-| 1 | 91.3 | 36.7 | 49.0 |
-| 4 | 228.1 | 139.9 | 88.9 |
-| 16 | 799.0 | 520.1 | 100.7 |
-| 64 | 1698 | 1688-1765 | 129.3 |
+**End to end** — Qwen4-35B-A3B (`qwen4exp`, IQ3_XXS GGUF, 26 GB, 256 experts, top-8, on disk/RAM), `--gpu --kv q4`.
+This model's attention is QSA-indexed, so the dp4a effect here is the GEMM lane (prefill); decode is bound by CPU
+expert traffic (~9 GB/s at 24 tok/s), where attention kernels do not show. `STRATA_NO_DP4A=1` disables the lane:
 
-- vLLM runs bf16 weights and RustingStrata runs Q4_K_M, so the Qwen3-4B columns are not like for like.
-- The 27 GB MoE file does not fit on the 12 GB card, so vLLM was not run on it.
-- The MoE column moves by about 30% between runs on this machine.
+| kv | mode | pp 512 prefill | pp 4096 prefill | decode (tg 128 @ pp 4096) |
+|---|---|---|---|---|
+| q8_0 | dp4a | 251.9 tok/s | 281.0 tok/s | 22.8 tok/s |
+| q8_0 | `STRATA_NO_DP4A=1` | 74.5 | 82.3 | 23.6 |
+| q4_0 | dp4a | 261.7 tok/s | 308.7 tok/s | 24.4 tok/s |
+| q4_0 | `STRATA_NO_DP4A=1` | 77.8 | 83.9 | 24.1 |
 
-The method, Vulkan, the other models and the quality checks are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+**×3.4–3.7 prefill** from the dp4a lane on the same 6 GB card; decode stays ~24 tok/s behind the CPU experts.
 
-## Install
+## Layout
 
-```powershell
-# Windows: installs to %LOCALAPPDATA%\Programs\RustingStrata, adds it to PATH, makes a Start menu entry
-irm https://raw.githubusercontent.com/RustingStudio/RustingStrata/main/install.ps1 | iex
-```
-
-```bash
-# Linux x86_64: installs to ~/.local/bin
-curl -fsSL https://raw.githubusercontent.com/RustingStudio/RustingStrata/main/install.sh | sh
-
-# Arch Linux (AUR)
-yay -S rustingstrata-bin
-
-# From source (Rust 2024 edition; on Windows install the Visual Studio C++ Build Tools first)
-cargo build --release    # the binary is target/release/rustingstrata
-```
-
-Binaries are also on the [releases page](https://github.com/RustingStudio/RustingStrata/releases).
-
-`rustingstrata update` replaces the binary with the newest release. `rustingstrata update --check` only says whether
-one is out, and `serve` prints a line at start when one is. A binary from a package manager (the AUR package) is
-updated with that package manager.
-
-### GPU requirements
-
-`--gpu` picks CUDA when it loads, else Vulkan. `--backend cuda`, `--backend vulkan` or `--backend hip` chooses one.
-
-| Backend | Needs |
-|---|---|
-| CUDA | An NVIDIA driver with the CUDA NVRTC library. Pascal (sm_61), Volta (sm_70), Turing (sm_75) and Ampere or newer (sm_80+). |
-| Vulkan | A Vulkan 1.3 driver with int8/16/64 and subgroup size 32 or a fixed 64. shaderFloat64 is used where present; without it (Intel Arc) the FP64-free kernel variants run, see [docs/INTEL_ARC.md](docs/INTEL_ARC.md). |
-| HIP | A ROCm runtime with hiprtc (`libamdhip64.so`, `libhiprtc.so`). Experimental: see [docs/HIP.md](docs/HIP.md). |
-
-- The first CUDA run compiles the kernels (~15 s) and caches them. HIP compiles for the card's `gfx` target on first
-  use.
-- CUDA 13 dropped Pascal and Volta, so a P40 or a V100 needs the 12.x toolkit. Maxwell and older cards use Vulkan.
-- NVRTC is found by name: `libnvrtc.so`, or `nvrtc64_130_0.dll` or `nvrtc64_120_0.dll` on Windows (on `PATH` or
-  under `%CUDA_PATH%\bin`). `STRATA_NVRTC` names another file. Without NVRTC the run falls back to Vulkan.
-- A Vulkan driver without one of the features is refused at start, with the list of what it lacks.
-- A user runs Inkling 2 Mini on an Intel Arc B580 with Vulkan.
-
-Every GPU tried so far is in [docs/SUPPORTED_GPUS.md](docs/SUPPORTED_GPUS.md).
-
-### Uninstall
-
-Delete the binary and the data folders. The models folder can be large: keep it if other tools use the files.
-
-```bash
-rm ~/.local/bin/rustingstrata           # AUR: yay -R rustingstrata-bin
-rm -r ~/.cache/rusting_strata           # kernels, calibration, expert profiles
-rm -r ~/.local/share/rusting_strata     # downloaded models, usage stats
-```
-
-Windows (PowerShell):
-
-```powershell
-Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\RustingStrata", "$env:LOCALAPPDATA\rusting_strata"
-Remove-Item "$([Environment]::GetFolderPath('Programs'))\RustingStrata.lnk"
-$d = "$env:LOCALAPPDATA\Programs\RustingStrata"
-[Environment]::SetEnvironmentVariable('Path', ((([Environment]::GetEnvironmentVariable('Path','User')) -split ';') -ne $d) -join ';', 'User')
-```
-
-`XDG_CACHE_HOME`, `XDG_DATA_HOME` and `--models-dir` move these folders: delete them where you pointed them. Models
-that the chat page found in the Hugging Face or llama.cpp cache stay there.
-
-## Quick start
-
-Run `rustingstrata` with no arguments, or double-click `rustingstrata.exe` on Windows. It starts a server on
-http://127.0.0.1:8080 and opens the chat page. The chat page downloads models from Hugging Face and switches between
-the models in your models folder.
-
-Any app that takes an OpenAI-compatible address can use `http://127.0.0.1:8080/v1` (Open WebUI, Jan, SillyTavern,
-code editors).
-
-`rustingstrata interface` asks a few questions in the terminal, prints the command they make and runs it.
-
-With flags:
-
-```bash
-M=path/to/model.gguf
-
-rustingstrata serve --gpu --open               # the chat page; it downloads models
-rustingstrata calibrate --model $M --dry-run   # preview what calibrate will measure
-rustingstrata calibrate --model $M             # once per model and machine: finds the fastest settings
-rustingstrata chat --model $M --gpu            # --think false turns thinking off, --temp 0.7 samples
-rustingstrata generate --model $M --gpu --prompt "Write a haiku about rivers." -n 128
-rustingstrata serve --model $M --gpu --addr 127.0.0.1:8080
-rustingstrata serve --model $M --gpu --pretty --graph --status-interval 250ms   # live metrics and speed graphs
-rustingstrata bench --model $M --gpu --pp 512,4096 --tg 128
-```
-
-Without `--gpu` the model runs on the CPU reference, which is slow and meant for checking. On a machine without a
-usable GPU, use `--fast-cpu`. DeepSeek, GLM, Hy4 and Inkling 2 open the GPU by themselves.
-[SparkV1.1 50M](docs/MODELS.md#sparkv11-50m-chat) runs on CPU or CUDA with `--gpu`.
-[Spark V1 10M](docs/MODELS.md#sparkv1-10m-a7m) runs on the CPU without extra flags.
-
-### RAM watchdog
-
-Opt-in, off by default: pass `--watchdog` (a global flag, before or after the command; any generate-class
-command — `generate`/`chat`/`serve`/`bench`/`score`/`perplexity`/`rpc-worker`, all architectures including
-own-arch/Spark CPU paths — arms it) or, for library embedding, call
-`rusting_strata::memory::enable_ram_guards()` before running inference. When enabled, the RAM watchdog and
-the working-set governor arm at `run()` entry and again at runner entry (once per process). The watchdog
-polls available RAM every 500 ms and hard-exits the process (exit code 3, with a `*** RAM WATCHDOG TRIP [...]`
-line on stderr) to stop dirty pages spilling to the pagefile and wearing the SSD. It never trips on healthy
-high utilization; it trips only near the floor or on detected spill, pagefile growth, or read storms.
-
-- `STRATA_RAM_FLOOR_MB` sets the floor in MiB (default 2048, clamped 512-16384); it takes effect only when
-  armed. Once armed there is no kill-switch. A machine already below the floor trips after ~2 s by design;
-  lower the floor (minimum 512) only if you accept the spill risk.
-- `STRATA_WD_READ_STORM=0` (when armed) disables only the ungated read-storm sub-trips (scattered-ops,
-  sustained-bandwidth, and decode-amplification trips). The floor, spill, pagefile, and saturation-zone trips
-  stay armed.
-- Windows gets the full set when armed: the governor trims the working set toward measured private commit
-  plus file room (soft quota only, never below private + 512 MiB, so dirty anon is never forced to spill),
-  and the trim-based thrash trips are live. `STRATA_WS_CAP_MB` (when armed) tightens the governor target only,
-  never below private + 2 GiB.
-- Linux is watchdog-only when armed (the governor is Windows-only): below-floor and swap-pagefile trips work,
-  but the process-IO and read-storm trips are inert (no counters). On other platforms the watchdog does not
-  spawn at all, since available RAM cannot be measured there.
-- Limitation: library embedding that bypasses both `run()` and `Engine::runner` (for example a custom
-  harness) is not covered unless the harness enables and arms the guards itself.
-
-## Docs
-
-- [USAGE.md](docs/USAGE.md): every command and flag, the chat page, the server API, prompt caching, several GPUs.
-- [MODELS.md](docs/MODELS.md): supported models and GGUF types, and the notes for each model.
-- [HOSTING.md](docs/HOSTING.md): running a server for other people.
-- [RPC.md](docs/RPC.md): running the first layers on a GPU in another machine.
-- [CALIBRATION.md](docs/CALIBRATION.md): `rustingstrata calibrate` and the file it writes.
-- [BENCHMARKS.md](docs/BENCHMARKS.md): every model against llama.cpp. Older runs are in the
-  [benchmark history](docs/README.md#benchmark-history).
-- [SUPPORTED_GPUS.md](docs/SUPPORTED_GPUS.md), [AMD.md](docs/AMD.md), [HIP.md](docs/HIP.md): the GPUs tried so far,
-  AMD notes, the HIP backend.
-- [VISION.md](docs/VISION.md): image input. [LORA.md](docs/LORA.md): LoRA adapters.
-
-## Development
-
-```bash
-cargo build --release
-cargo test --release      # GPU tests need the model: STRATA_MODEL=path/to/model.gguf
-python -I tools/parity.py $M --extra=--gpu --tag gpu   # agreement with llama.cpp (needs llama-server once)
-```
-
-CI only builds, so run the tests before a pull request.
-
-The command line is in `src/main.rs`, the HTTP server in `src/serve.rs`, the CPU reference forward in `src/model.rs`
-and the GPU forward in `src/gpu_model.rs`. The GPU backends are `src/cuda/`, `src/vulkan/` and `src/hip/`.
+- `src/cuda/kernels.cu` — device source (NVRTC/HIP), including `attn_decode_dp4a_t` and the dp4a GEMM kernels.
+- `src/cuda/mod.rs` — kernel loading (NVRTC for the device architecture), dispatch, dp4a gating, tests.
+- `web/` — the Strata-Pascal UI (chat + roofline workbench), built into `web/dist`.
+- `docs/` — upstream model and usage notes.
 
 ## License
 
-RustingStrata is released under the [RustingStrata License 1.0](LICENSE.md). You may use, modify and distribute it,
-including for commercial services, as long as you keep the license and credit Vasyl Trefilov as the original author.
-You may not sell RustingStrata itself.
+See [LICENSE.md](LICENSE.md). The original author (Vasyl Trefilov) and the RustingStrata name must stay credited.

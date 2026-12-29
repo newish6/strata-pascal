@@ -1,6 +1,6 @@
 # Models
 
-Which GGUF files RustingStrata runs, with which command, and what is limited per model. Flags are in
+Which GGUF files Strata-Pascal runs, with which command, and what is limited per model. Flags are in
 [USAGE.md](USAGE.md). Speed tables are in [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Architectures
@@ -35,7 +35,7 @@ The rows from Gemma 4 down have their own forward:
 - They open the GPU by themselves. `--gpu` is not needed.
 - The experts that do not fit in VRAM run on the CPU.
 - The chat page of one server loads them like the other models.
-- `rustingstrata calibrate` measures their prefill chunk too, except for DeepSeek and Cascade. See [CALIBRATION.md](CALIBRATION.md).
+- `strata-pascal calibrate` measures their prefill chunk too, except for DeepSeek and Cascade. See [CALIBRATION.md](CALIBRATION.md).
 
 Every model runs with `chat`, `generate`, `serve` and `bench`. `score` runs the Qwen-family rows, MiniCPM5, Kolibri 1.1,
 GigaChat 4, Cascade, NemoChonk Nano, Spark V1 and Inkling 2. `check` is in [USAGE.md](USAGE.md). Image input is in [VISION.md](VISION.md).
@@ -82,10 +82,10 @@ Use any of the four [SparkV1.1 Chat GGUFs](https://huggingface.co/rusting-studio
 
 ```bash
 M=SparkV1.1-50M-chat-F32.gguf
-rustingstrata check --model "$M" --backend cuda
-rustingstrata chat --model "$M" --gpu --temp 0
-rustingstrata serve --model "$M" --gpu --addr 127.0.0.1:8080
-rustingstrata bench --model "$M" --gpu --pp 32,1023,1025,2048,4096,8192 --tg 32
+strata-pascal check --model "$M" --backend cuda
+strata-pascal chat --model "$M" --gpu --temp 0
+strata-pascal serve --model "$M" --gpu --addr 127.0.0.1:8080
+strata-pascal bench --model "$M" --gpu --pp 32,1023,1025,2048,4096,8192 --tg 32
 ```
 
 Omit `--gpu` for CPU inference. On a single CUDA device, Spark batches up to 512 prompt tokens and keeps the transformer weights and caches in FP32 on the GPU. Smaller files save disk space. Both paths look up n-gram rows on the CPU as needed.
@@ -95,8 +95,8 @@ The default context is 2,048 tokens including the reply. The local attention win
 SparkV1.1 requests worked answers by default in `chat`, `generate` and `serve`. Use `--think false` to disable the automatic `/think ` prefix. The server accepts `chat_template_kwargs.enable_thinking` to override the default per request.
 
 ```bash
-rustingstrata chat --model "$M" --gpu --think false
-rustingstrata generate --model "$M" --gpu --temp 0 --prompt "What is 2 + 2?"
+strata-pascal chat --model "$M" --gpu --think false
+strata-pascal generate --model "$M" --gpu --temp 0 --prompt "What is 2 + 2?"
 ```
 
 To compare with RustingLLM's Dialog27 runtime, set `STRATA_SPARK11_DIR` to the folder containing the four GGUFs and run
@@ -109,10 +109,10 @@ Use the [Spark V1 Chat GGUF](https://huggingface.co/rusting-studio/SparkV1-10M-A
 
 ```bash
 M=SparkV1-10M-A7M-chat-F32.gguf
-rustingstrata check --model "$M"
-rustingstrata chat --model "$M" --temp 0
-rustingstrata serve --model "$M" --addr 127.0.0.1:8080
-rustingstrata bench --model "$M" --pp 32,384 --tg 128
+strata-pascal check --model "$M"
+strata-pascal chat --model "$M" --temp 0
+strata-pascal serve --model "$M" --addr 127.0.0.1:8080
+strata-pascal bench --model "$M" --pp 32,384 --tg 128
 ```
 
 With F32 and greedy decoding, asking `Tell me something cool` gives `The Pacific is the largest ocean on Earth.`
@@ -129,7 +129,7 @@ To check all four Chat files against native reference results, set `STRATA_SPARK
 Download a GGUF from [OpenBMB](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B-GGUF) and start, for example:
 
 ```bash
-rustingstrata serve --gpu --backend cuda --model MiniCPM5-15B-A2.5B-Q4_K_M.gguf --ctx 8192 --mtp 0
+strata-pascal serve --gpu --backend cuda --model MiniCPM5-15B-A2.5B-Q4_K_M.gguf --ctx 8192 --mtp 0
 ```
 
 The current MiniCPM5 GPU implementation requires CUDA; Vulkan and HIP are not implemented for this architecture.
@@ -143,7 +143,7 @@ CPU-only support for `JetBrains/Mellum2.1-12B-A2.5B-Instruct` (MoE, 28 layers, 6
 with window 1024 and YaRN on full-attention layers). Run without `--gpu`, for example:
 
 ```bash
-rustingstrata generate --model Mellum2.1-12B-A2.5B-Instruct-Q4_K_M.gguf --prompt "Hello" --ctx 128 --threads 4 --temp 0 -n 16
+strata-pascal generate --model Mellum2.1-12B-A2.5B-Instruct-Q4_K_M.gguf --prompt "Hello" --ctx 128 --threads 4 --temp 0 -n 16
 ```
 
 - Vulkan, CUDA and HIP execution are not yet supported; explicit `--gpu` requests are rejected before backend initialization
@@ -156,7 +156,7 @@ rustingstrata generate --model Mellum2.1-12B-A2.5B-Instruct-Q4_K_M.gguf --prompt
 ## Qwen models
 
 ```bash
-rustingstrata chat --gpu --model <file>.gguf
+strata-pascal chat --gpu --model <file>.gguf
 ```
 
 Decode is greedy "The capital of France is" with `--gpu` (CUDA / Vulkan, second run) on an RTX 3060 12 GB with a
@@ -176,8 +176,8 @@ Ryzen 5 7600X and 32 GB RAM.
 ## Qwen4-35B-A3B (UD-Q5_K_M, 39.5 GB)
 
 ```bash
-rustingstrata chat --gpu --model Qwen4-35B-A3B-UD-Q5_K_M-00001-of-00002.gguf
-rustingstrata serve --gpu --model Qwen4-35B-A3B-UD-Q5_K_M-00001-of-00002.gguf --parallel 4 --ctx 16384
+strata-pascal chat --gpu --model Qwen4-35B-A3B-UD-Q5_K_M-00001-of-00002.gguf
+strata-pascal serve --gpu --model Qwen4-35B-A3B-UD-Q5_K_M-00001-of-00002.gguf --parallel 4 --ctx 16384
 ```
 
 - Pass the `-00001-of-00002` file. The second shard holds the 14.3 GiB n-gram table, read through the page cache.
@@ -207,7 +207,7 @@ agrees with itself at 613 of 640. Speed is in [BENCHMARKS.md](BENCHMARKS.md).
 ## Ternary Bonsai 2 (2B and 9B, PTQ1_0)
 
 ```bash
-rustingstrata chat --model Ternary-Bonsai-2-9B-PTQ1_0.gguf --gpu
+strata-pascal chat --model Ternary-Bonsai-2-9B-PTQ1_0.gguf --gpu
 ```
 
 - PrismML's files: `Ternary-Bonsai-2-2B-PTQ1_0.gguf` (429 MB) and `Ternary-Bonsai-2-9B-PTQ1_0.gguf` (2.0 GB).
@@ -220,7 +220,7 @@ file. The PTQ1_0 file gives the same top token at 637 of 640 steps (99.5%), 2B a
 ## Gemma 4 (26B-A4B UD-Q4_K_XL, 17 GB)
 
 ```bash
-rustingstrata chat --model <file>.gguf
+strata-pascal chat --model <file>.gguf
 ```
 
 - `--kv`, `--chunk`, `--parallel` and `--cache-ram` have no effect.
@@ -242,7 +242,7 @@ loop Qwen uses) from the mapped file while the card runs the resident ones, and 
 adapts to the routing during a run and writes its routing profile at exit, which the next start loads.
 
 ```bash
-STRATA_G4_RESIDENT=1 rustingstrata chat --model <file>.gguf --vram-margin 512 --ctx 8192
+STRATA_G4_RESIDENT=1 strata-pascal chat --model <file>.gguf --vram-margin 512 --ctx 8192
 ```
 
 - `--ctx` sizes the KV cache of the full-attention layers, allocated whole in f16. The sliding-window layers keep
@@ -302,8 +302,8 @@ values for comparison with the host forward.
 The file is [Aleph-Alpha/Kolibri-1.1-GGUF](https://huggingface.co/Aleph-Alpha/Kolibri-1.1-GGUF).
 
 ```bash
-rustingstrata chat --model Kolibri-1.1-Q4_K_M.gguf
-rustingstrata serve --model Kolibri-1.1-Q4_K_M.gguf --addr 127.0.0.1:8080
+strata-pascal chat --model Kolibri-1.1-Q4_K_M.gguf
+strata-pascal serve --model Kolibri-1.1-Q4_K_M.gguf --addr 127.0.0.1:8080
 ```
 
 - The GPU is CUDA when an NVIDIA card and driver are present, Vulkan otherwise. `--backend vulkan` or `--backend cuda`
@@ -325,8 +325,8 @@ Use the target GGUF on its own for text. The model uses a sliding window on thre
 The remaining layers attend to the full history. Generation is greedy.
 
 ```sh
-rustingstrata generate --backend cuda --model Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf --prompt "The capital of France is" -n 8
-rustingstrata serve --backend vulkan --model Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf
+strata-pascal generate --backend cuda --model Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf --prompt "The capital of France is" -n 8
+strata-pascal serve --backend vulkan --model Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf
 ```
 
 On HIP, when every layer fits in VRAM, the whole model runs on the GPU. UD-Q3_K_XL (14.1 GB) does on a 16 GB card with
@@ -355,9 +355,9 @@ Other Nemotron-H layouts need separate support.
 
 ```sh
 M=/path/to/Nemotron-Labs-Cascade-3-30B-A3B-Q4_K_M.gguf
-rustingstrata check --model "$M"
-rustingstrata chat --model "$M" --backend cuda --think false
-rustingstrata serve --model "$M" --backend cuda --ctx 4096
+strata-pascal check --model "$M"
+strata-pascal chat --model "$M" --backend cuda --think false
+strata-pascal serve --model "$M" --backend cuda --ctx 4096
 ```
 
 The GPU holds dense projections and caches expert matrices as they are selected. When the cache fills,
@@ -381,8 +381,8 @@ ggml-org's MXFP4 file has the head in a separate `mtp-*.gguf`. HIP also runs Ato
 experts, the rest Q8_0). CUDA also supports MXFP4 experts. Use `STRATA_DS_GPU=0` to run on the CPU.
 
 ```bash
-rustingstrata serve --backend vulkan --model NemoChonk-Nano-IQ2_M.gguf
-rustingstrata serve --backend cuda --model NemoChonk-Nano-95B-A7B-Preview-UD-IQ2_XXS.gguf
+strata-pascal serve --backend vulkan --model NemoChonk-Nano-IQ2_M.gguf
+strata-pascal serve --backend cuda --model NemoChonk-Nano-95B-A7B-Preview-UD-IQ2_XXS.gguf
 ```
 
 - Text only: there is no vision; a request with images is refused.
@@ -458,8 +458,8 @@ outside the [prompt path on the card](#vulkan-fast-mode-prompts), and on Vulkan 
 cooperative matrices. Set `STRATA_NEMO_NOGPUATT=1` to disable this path.
 
 ```bash
-STRATA_NEMO_FAST=1 rustingstrata bench --backend cuda --model "$MODEL" --ctx 9216 --pp 256,2048,4096,8192 --tg 65 --reps 2 --threads 6
-STRATA_NEMO_FAST=1 rustingstrata bench --backend vulkan --model "$MODEL" --ctx 9216 --pp 256,2048,4096,8192 --tg 65 --reps 2 --threads 6
+STRATA_NEMO_FAST=1 strata-pascal bench --backend cuda --model "$MODEL" --ctx 9216 --pp 256,2048,4096,8192 --tg 65 --reps 2 --threads 6
+STRATA_NEMO_FAST=1 strata-pascal bench --backend vulkan --model "$MODEL" --ctx 9216 --pp 256,2048,4096,8192 --tg 65 --reps 2 --threads 6
 ```
 
 ### Vulkan execution
@@ -542,7 +542,7 @@ at 15.5 (226 and 16.5 with `STRATA_VK_GFX_QUEUE=1`, the graphics queue family: o
 family so that a long prefill does not hold back the desktop, and this workload runs about 18% slower there). With
 the recurrent layers and the attention of a chunk on the CPU, and a chunk of 256 tokens, the same prompts prefilled at
 55 and 54 tokens/s. What is left of a 1024-token chunk is the experts: the ones not in VRAM stream through PCIe once a
-chunk, 2 s of its 4.5 s at the link's 12 GB/s on the test machine's PCIe 3.0 x16. These figures cover RustingStrata on the RX 9070 XT.
+chunk, 2 s of its 4.5 s at the link's 12 GB/s on the test machine's PCIe 3.0 x16. These figures cover Strata-Pascal on the RX 9070 XT.
 
 On the same card with `--backend hip` (`--gpu --pp 512 --tg 64 --vram-margin 3000`, the `leo-ab` run
 `runs/nemochonk-hip/20261219-044627`): prefill 111 tokens/s and decode 14.85 tokens/s against Vulkan's 161.7 and 19.2.
@@ -578,8 +578,8 @@ token on the device path).
 
 ```bash
 echo '{"prompt":[1,2599,9056,1398,10188,1460,13125,1046,1879,9056,1398,26048,1460,19639,1046,1879,9056,1398,36096,1460],"continuation":[1]}' > rome.json
-rustingstrata score --backend vulkan --model NemoChonk-Nano-95B-A7B-Preview-MXFP4-BF16.gguf --input rome.json
-STRATA_DS_GPU=0 rustingstrata score --model NemoChonk-Nano-95B-A7B-Preview-MXFP4-BF16.gguf --input rome.json
+strata-pascal score --backend vulkan --model NemoChonk-Nano-95B-A7B-Preview-MXFP4-BF16.gguf --input rome.json
+STRATA_DS_GPU=0 strata-pascal score --model NemoChonk-Nano-95B-A7B-Preview-MXFP4-BF16.gguf --input rome.json
 ```
 
 `perplexity` scores NemoChonk on the tokens `llama-perplexity` scores: BOS in front of the text and in place of each
@@ -597,8 +597,8 @@ is not a regression test.
 The file is [ai-sage/GigaChat4-37B-A4B](https://huggingface.co/ai-sage/GigaChat4-37B-A4B).
 
 ```bash
-rustingstrata chat --model GigaChat4-37B-A4B-Q4_K_M.gguf
-rustingstrata serve --model GigaChat4-37B-A4B-Q4_K_M.gguf --addr 127.0.0.1:8080
+strata-pascal chat --model GigaChat4-37B-A4B-Q4_K_M.gguf
+strata-pascal serve --model GigaChat4-37B-A4B-Q4_K_M.gguf --addr 127.0.0.1:8080
 ```
 
 - `--mtp 1` drafts one token a step with the MTP layer of the file. It is off by default.
@@ -623,9 +623,9 @@ Quality: same top token as llama.cpp at 625 of 640 steps (97.7%). Speed is in [B
 
 ```bash
 M=DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00001-of-00006.gguf
-rustingstrata chat     --model $M [--think]
-rustingstrata generate --model $M --prompt "The capital of France is" -n 64
-rustingstrata serve    --model $M --addr 127.0.0.1:8080 [--api-key K]
+strata-pascal chat     --model $M [--think]
+strata-pascal generate --model $M --prompt "The capital of France is" -n 64
+strata-pascal serve    --model $M --addr 127.0.0.1:8080 [--api-key K]
 ```
 
 - Pass the first shard. The others are found next to it.
@@ -645,9 +645,9 @@ rustingstrata serve    --model $M --addr 127.0.0.1:8080 [--api-key K]
 
 ```bash
 M=GLM-5.3-Flash-UD-Q2_K_XL-00001-of-00004.gguf
-rustingstrata chat     --model $M
-rustingstrata generate --model $M --prompt "The capital of France is" -n 64
-rustingstrata serve    --model $M --addr 127.0.0.1:8080 [--api-key K]
+strata-pascal chat     --model $M
+strata-pascal generate --model $M --prompt "The capital of France is" -n 64
+strata-pascal serve    --model $M --addr 127.0.0.1:8080 [--api-key K]
 ```
 
 - Pass the first shard.
@@ -671,11 +671,11 @@ IQ2_CH totals about 126 GB (117 GiB) and Q4_K_M about 168 GB (157 GiB).
 
 ```bash
 M=Hy4.1-flash-Q4_K_M-00001-of-00002.gguf
-rustingstrata check --model "$M"
-rustingstrata chat --model "$M" --backend cuda
-rustingstrata serve --model "$M" --backend vulkan --addr 127.0.0.1:8080
+strata-pascal check --model "$M"
+strata-pascal chat --model "$M" --backend cuda
+strata-pascal serve --model "$M" --backend vulkan --addr 127.0.0.1:8080
 # Short smoke test. Omit --device 0,1 for one GPU.
-rustingstrata bench --model "$M" --backend cuda --device 0,1 --pp 16 --tg 8 --reps 1 --fixed-experts
+strata-pascal bench --model "$M" --backend cuda --device 0,1 --pp 16 --tg 8 --reps 1 --fixed-experts
 ```
 
 Text only, greedy decode. Chat and serve pick the reasoning and tool markers from the tokenizer.
@@ -723,9 +723,9 @@ rounding can change greedy choices. For more options see [Hy4-flash](#hy4-flash-
 
 ```bash
 M=Hy4-flash-AD-IQ2_S-IQ2_XXS-00001-of-00002.gguf
-rustingstrata chat     --model $M
-rustingstrata generate --model $M --prompt "The capital of France is" -n 64
-rustingstrata serve    --model $M --addr 127.0.0.1:8080 [--api-key K]
+strata-pascal chat     --model $M
+strata-pascal generate --model $M --prompt "The capital of France is" -n 64
+strata-pascal serve    --model $M --addr 127.0.0.1:8080 [--api-key K]
 ```
 
 Pass the first shard.
@@ -767,9 +767,9 @@ cache:
 
 ```bash
 M=Inkling-2-Mini-IQ4_NL.gguf
-rustingstrata chat     --model $M
-rustingstrata generate --model $M --prompt "The capital of France is" -n 64
-rustingstrata serve    --model $M --addr 127.0.0.1:8080 [--api-key K]
+strata-pascal chat     --model $M
+strata-pascal generate --model $M --prompt "The capital of France is" -n 64
+strata-pascal serve    --model $M --addr 127.0.0.1:8080 [--api-key K]
 ```
 
 Unsloth's quants from `unsloth/Inkling-2-Mini-GGUF` load too:

@@ -19,7 +19,7 @@ use std::{collections::BTreeMap, net::{TcpListener, TcpStream}, sync::atomic::Or
 mod stream_cli;
 
 #[derive(Parser)]
-#[command(name = "rustingstrata", version, about = "Rust inference engine for Qwen3.5/3.6-family GGUF models")]
+#[command(name = "strata-pascal", version, about = "Rust inference engine for Qwen3.5/3.6-family GGUF models")]
 struct Cli {
     /// Arm the RAM watchdog and working-set governor (opt-in SSD-wear protection; default off). When armed, the
     /// watchdog hard-exits (code 3) if available RAM collapses toward the STRATA_RAM_FLOOR_MB floor (default
@@ -352,7 +352,7 @@ struct Engine {
     /// on a slow PCIe link fewer layers) [default: in proportion to free VRAM].
     #[arg(long)]
     split: Option<String>,
-    /// Run the first layers on RustingStrata workers at HOST:PORT (see docs/RPC.md).
+    /// Run the first layers on Strata-Pascal workers at HOST:PORT (see docs/RPC.md).
     #[arg(long, value_delimiter = ',')]
     rpc: Vec<String>,
     /// Prompts shorter than this skip the batched prefill [default: from `strata calibrate`, else 32].
@@ -607,7 +607,7 @@ struct Hosting {
     /// No chat page at `/`: it answers `404` like any unknown path (only the API is served).
     #[arg(long)]
     no_webui: bool,
-    /// Folder of the PascalStrata web UI (the built `web/dist`: chat, settings and the roofline workbench) served
+    /// Folder of the Strata-Pascal web UI (the built `web/dist`: chat, settings and the roofline workbench) served
     /// at `/` instead of the built-in page [default: $STRATA_WEB_DIR, else `web/dist` beside the working directory
     /// or the executable, when it holds an index.html].
     #[arg(long, value_name = "DIR")]
@@ -640,7 +640,7 @@ struct Hosting {
     slot_save_path: Option<PathBuf>,
 }
 
-/// The folder of the PascalStrata web UI (`serve --web-dir`): the flag, else $STRATA_WEB_DIR, else the first
+/// The folder of the Strata-Pascal web UI (`serve --web-dir`): the flag, else $STRATA_WEB_DIR, else the first
 /// `web/dist` with an index.html beside the working directory, the executable, or two levels up from it
 /// (target/release/strata-pascal.exe in the repository).
 fn resolve_web_dir(explicit: Option<PathBuf>) -> Option<PathBuf> {
@@ -1279,7 +1279,7 @@ impl Engine {
         else if let Some(b) = &bk {
             let devices = self.device.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
             let device = if devices.is_empty() { String::new() } else { format!(" --device {devices}") };
-            say!("note: using defaults. In the same shell as serve (same PATH and STRATA_NVRTC), run `rustingstrata calibrate --model \"{}\" --backend {}{device}`", model.display(), b[0].name());
+            say!("note: using defaults. In the same shell as serve (same PATH and STRATA_NVRTC), run `strata-pascal calibrate --model \"{}\" --backend {}{device}`", model.display(), b[0].name());
         }
         apply_calibrated_avx_vnni(&v);
         let get = |k: &str| v[k].as_u64().map(|x| x as usize);
@@ -2668,8 +2668,8 @@ enum Cmd {
     Serve {
         #[arg(long)]
         model: Option<PathBuf>,
-        /// Folder of .gguf models the chat page offers [default: $XDG_DATA_HOME/rusting_strata/models,
-        /// %LOCALAPPDATA%\rusting_strata\models on Windows, else ~/.local/share/rusting_strata/models].
+        /// Folder of .gguf models the chat page offers [default: $XDG_DATA_HOME/strata_pascal/models,
+        /// %LOCALAPPDATA%\strata_pascal\models on Windows, else ~/.local/share/strata_pascal/models].
         #[arg(long)]
         models_dir: Option<PathBuf>,
         /// Serve the models of FILE, one loaded at a time: the `name = value` lines above the first section are flags for
@@ -2884,7 +2884,7 @@ enum Cmd {
     },
 }
 
-/// `rustingstrata calibrate spec …`: sweep speculative-decoding settings per task.
+/// `strata-pascal calibrate spec …`: sweep speculative-decoding settings per task.
 #[derive(Subcommand, Clone, Debug)]
 enum CalibrateSub {
     /// Measure every combination of spec type, draft count and n-gram size on each task corpus, and store the best
@@ -2941,7 +2941,7 @@ enum CalibrateSub {
 }
 // Print the version to stderr after every bench, so stdout stays parseable.
 fn print_bench_build() {
-    eprintln!("\nRustingStrata {}", env!("CARGO_PKG_VERSION"));
+    eprintln!("\nStrata-Pascal {}", env!("CARGO_PKG_VERSION"));
 }
 
 // Private exit status for a calibration bench child. Preserve the typed GPU error
@@ -3048,7 +3048,7 @@ fn expand_preset(args: Vec<std::ffi::OsString>) -> anyhow::Result<Vec<std::ffi::
     let path = PathBuf::from(match s[i].strip_prefix("--preset=") { Some(p) => p, None => s.get(i + 1).context("--preset needs a file")? });
     let root = <Cli as clap::CommandFactory>::command();
     let at = subcommand_at(&s)
-        .with_context(|| format!("--preset goes after a command, as in `rustingstrata serve --preset {}`", path.display()))?;
+        .with_context(|| format!("--preset goes after a command, as in `strata-pascal serve --preset {}`", path.display()))?;
     let sub = root.find_subcommand(&s[at]).expect("subcommand_at found a subcommand");
     let given = given_flags(sub, &s[at + 1..]);
     let text = std::fs::read_to_string(&path).with_context(|| format!("--preset {}", path.display()))?;
@@ -3241,10 +3241,10 @@ fn verbose_requested(m: &clap::ArgMatches) -> bool {
 #[test]
 fn verbose_is_known_before_loading_a_model() {
     for args in [vec!["serve", "--verbose"], vec!["generate", "--model", "unused.gguf", "--prompt", "test", "--verbose"]] {
-        let m = cli_command().try_get_matches_from(std::iter::once("rustingstrata").chain(args)).unwrap();
+        let m = cli_command().try_get_matches_from(std::iter::once("strata-pascal").chain(args)).unwrap();
         assert!(verbose_requested(&m));
     }
-    assert!(!verbose_requested(&cli_command().try_get_matches_from(["rustingstrata", "serve"]).unwrap()));
+    assert!(!verbose_requested(&cli_command().try_get_matches_from(["strata-pascal", "serve"]).unwrap()));
 }
 
 fn start() -> anyhow::Result<()> {
@@ -3278,7 +3278,7 @@ fn start() -> anyhow::Result<()> {
     }
     let Some(cmd) = cli.cmd else {
         // Started without arguments, as by a double click: keep the window open on an error so it can be read.
-        let Some(Cmd::Serve { model, models_dir, router, default_model, addr, api_key, mcp, open, host, mut engine }) = Cli::parse_from(["rustingstrata", "serve", "--gpu", "--open"]).cmd else { unreachable!() };
+        let Some(Cmd::Serve { model, models_dir, router, default_model, addr, api_key, mcp, open, host, mut engine }) = Cli::parse_from(["strata-pascal", "serve", "--gpu", "--open"]).cmd else { unreachable!() };
         engine.cpu_fallback = true;
         let r = run(Cmd::Serve { model, models_dir, router, default_model, addr, api_key, mcp, open, host, engine });
         if let Err(e) = &r {
@@ -4000,7 +4000,7 @@ fn run(cmd: Cmd) -> anyhow::Result<()> {
             b.preflight(&types, true)?;
         }
         Cmd::Interface { models_dir } => {
-            println!("{}", term::paint(term::out(), "1", concat!("RustingStrata ", env!("CARGO_PKG_VERSION"))));
+            println!("{}", term::paint(term::out(), "1", concat!("Strata-Pascal ", env!("CARGO_PKG_VERSION"))));
             // The models picked in earlier runs come first, the last one at the top (issue #82).
             let hist = rusting_strata::expert_cache::cache_dir().join("interface-models.txt");
             let old: Vec<PathBuf> = std::fs::read_to_string(&hist).unwrap_or_default().lines().map(PathBuf::from).filter(|p| p.is_file()).collect();
@@ -4020,7 +4020,7 @@ fn run(cmd: Cmd) -> anyhow::Result<()> {
             }
             if let Some(d) = models_dir.filter(|_| args[0] == "serve") { args.extend(["--models-dir".into(), d.to_string_lossy().into()]); }
             let shown: Vec<_> = args.iter().map(|a| if a.contains(' ') { format!("\"{a}\"") } else { a.clone() }).collect();
-            println!("\n{} rustingstrata {}\n", term::paint(term::out(), "2", "running:"), shown.join(" "));
+            println!("\n{} strata-pascal {}\n", term::paint(term::out(), "2", "running:"), shown.join(" "));
             // The same process image runs the command, so it behaves as if it were typed.
             let mut cmd = std::process::Command::new(std::env::current_exe()?);
             cmd.args(&args);
@@ -4423,9 +4423,9 @@ fn run(cmd: Cmd) -> anyhow::Result<()> {
                         let waiting = oc.load(Relaxed) - 1;
                         // A model that `--auto-unload` freed still answers chats (after its load), so it is "ok".
                         return if let Some(error) = last_error.filter(|_| !loading && !unloaded) {
-                            reply(json!({"status":"degraded","service":"rustingstrata","model":name,"max_context":max_context,"last_error":error,"waiting":waiting,"slots":slots,"notes":notes}), "503 Service Unavailable")
-                        } else if unloaded { reply(json!({"status": "ok", "service": "rustingstrata", "model": name, "max_context": max_context, "unloaded": true, "waiting": waiting}), "200 OK") }
-                            else if model { reply(json!({"status": "ok", "service": "rustingstrata", "model": name, "max_context": max_context, "waiting": waiting, "slots": slots, "notes": notes}), "200 OK") }
+                            reply(json!({"status":"degraded","service":"strata-pascal","model":name,"max_context":max_context,"last_error":error,"waiting":waiting,"slots":slots,"notes":notes}), "503 Service Unavailable")
+                        } else if unloaded { reply(json!({"status": "ok", "service": "strata-pascal", "model": name, "max_context": max_context, "unloaded": true, "waiting": waiting}), "200 OK") }
+                            else if model { reply(json!({"status": "ok", "service": "strata-pascal", "model": name, "max_context": max_context, "waiting": waiting, "slots": slots, "notes": notes}), "200 OK") }
                             else { reply(json!({"status": if loading { "loading" } else { "no model" }}), "503 Service Unavailable") };
                     }
                     // The page's side panel is answered here, so it stays current while a reply is generated or a
@@ -4512,7 +4512,7 @@ fn run(cmd: Cmd) -> anyhow::Result<()> {
                             oc.fetch_sub(1, Relaxed);
                             return;
                         }
-                        // The PascalStrata web UI (--web-dir, the built web/dist) when present, else the built-in
+                        // The Strata-Pascal web UI (--web-dir, the built web/dist) when present, else the built-in
                         // page. Only / and the UI's own static files; the API routes below are untouched.
                         Ok(r) if r.method == "GET" && !no_webui && (k.read().unwrap().any() || serve::host_ok(&r.host, &a, &allowed))
                             && (r.path == "/" || r.path.split('?').next().is_some_and(|p| p.starts_with("/assets/") || p == "/favicon.svg" || p == "/og.jpg")) => {
@@ -4583,7 +4583,7 @@ fn run(cmd: Cmd) -> anyhow::Result<()> {
                             let alias = state.model.clone().unwrap_or_else(|| state.file.clone());
                             let b = json!({"role": "model", "model_alias": alias, "model_path": state.file, "total_slots": state.slots.max(1),
                                 "default_generation_settings": {"n_ctx": state.ctx, "params": {}}, "n_ctx_train": state.ctx_train,
-                                "build_info": concat!("rustingstrata ", env!("CARGO_PKG_VERSION"))});
+                                "build_info": concat!("strata-pascal ", env!("CARGO_PKG_VERSION"))});
                             drop(state);
                             return reply(b, "200 OK");
                         }
@@ -7466,13 +7466,13 @@ fn publish_slots(g: &GpuModel, s: &mut serve::Stats) {
 }
 
 /// Default models folder: `$XDG_DATA_HOME`, `%LOCALAPPDATA%` on Windows, else `~/.local/share`.
-/// The totals behind `rustingstrata stats`, next to the default models folder.
+/// The totals behind `strata-pascal stats`, next to the default models folder.
 fn usage_file() -> PathBuf { models_dir_default().with_file_name("usage.json") }
 
 fn models_dir_default() -> PathBuf {
     std::env::var_os("XDG_DATA_HOME").or_else(|| std::env::var_os("LOCALAPPDATA")).map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"))
-        .join("rusting_strata").join("models")
+        .join("strata_pascal").join("models")
 }
 
 fn open_browser(url: &str) {
@@ -8554,10 +8554,10 @@ mod preset_tests {
         let p = std::env::temp_dir().join(format!("strata-router-{}.toml", std::process::id()));
         std::fs::write(&p, "ctx = 4096\nkv = \"q8\"\naddr = \"127.0.0.1:9000\"\ngpu = true\nvram-margin = 1024\n\n[small]\nmodel = \"s.gguf\"\nctx = 16384\nkv = \"q4\"\ntemp = 0.3\nthink-temp = 0.9\nanswer-temp = 0.6\nple = \"t.gguf\"\n\n[big]\nmodel = \"b.gguf\"\ndevice = [0, 1]\n").unwrap();
         let f = p.to_str().unwrap();
-        let args = |extra: &[&str]| ["rustingstrata", "serve", "--router", f].iter().chain(extra).map(std::ffi::OsString::from).collect::<Vec<_>>();
+        let args = |extra: &[&str]| ["strata-pascal", "serve", "--router", f].iter().chain(extra).map(std::ffi::OsString::from).collect::<Vec<_>>();
         let (out, r) = super::expand_router(args(&["--kv", "f16"])).unwrap();
         let out: Vec<_> = out.iter().map(|a| a.to_str().unwrap()).collect();
-        assert_eq!(out, ["rustingstrata", "serve", "--ctx=4096", "--addr=127.0.0.1:9000", "--gpu", "--vram-margin=1024", "--router", f, "--kv", "f16"]);
+        assert_eq!(out, ["strata-pascal", "serve", "--ctx=4096", "--addr=127.0.0.1:9000", "--gpu", "--vram-margin=1024", "--router", f, "--kv", "f16"]);
         let rf = r.unwrap();
         assert_eq!(rf.path, p);
         let e = &rf.entries;
@@ -8574,11 +8574,11 @@ mod preset_tests {
         std::fs::write(&p, "default_model = \"small\"\nctx = 4096\n[small]\nmodel = \"s.gguf\"\n").unwrap();
         let (out, _) = super::expand_router(args(&[])).unwrap();
         let out: Vec<_> = out.iter().map(|a| a.to_str().unwrap()).collect();
-        assert_eq!(out, ["rustingstrata", "serve", "--default-model=small", "--ctx=4096", "--router", f], "`default-model` is a flag of serve, forwarded as one");
+        assert_eq!(out, ["strata-pascal", "serve", "--default-model=small", "--ctx=4096", "--router", f], "`default-model` is a flag of serve, forwarded as one");
         let (out, _) = super::expand_router(args(&["--default-model", "other"])).unwrap();
         let out: Vec<_> = out.iter().map(|a| a.to_str().unwrap()).collect();
-        assert_eq!(out, ["rustingstrata", "serve", "--ctx=4096", "--router", f, "--default-model", "other"], "the command line's `--default-model` wins");
-        assert!(<super::Cli as clap::Parser>::try_parse_from(["rustingstrata", "serve", "--default-model", "small"]).is_err(), "`--default-model` needs `--router`");
+        assert_eq!(out, ["strata-pascal", "serve", "--ctx=4096", "--router", f, "--default-model", "other"], "the command line's `--default-model` wins");
+        assert!(<super::Cli as clap::Parser>::try_parse_from(["strata-pascal", "serve", "--default-model", "small"]).is_err(), "`--default-model` needs `--router`");
         for (text, msg) in [
             ("[a]\nmodel = \"a.gguf\"\naddr = \"x:1\"\n", "`addr` is a flag of the server"),
             ("[a]\nctx = 1\n", "needs `model"),
@@ -8606,7 +8606,7 @@ mod preset_tests {
             assert!(format!("{err:#}").contains("is a flag of the server: put it above the first [name]"), "{line}: {err:#}");
         }
         assert!(super::expand_router(args(&["--preset", "x.toml"])).is_err());
-        assert!(<super::Cli as clap::Parser>::try_parse_from(["rustingstrata", "serve", "--router", f, "--model", "m.gguf"]).is_err());
+        assert!(<super::Cli as clap::Parser>::try_parse_from(["strata-pascal", "serve", "--router", f, "--model", "m.gguf"]).is_err());
         let _ = std::fs::remove_file(&p);
     }
     #[test]
@@ -8618,7 +8618,7 @@ mod preset_tests {
         assert_eq!(super::resolve_model("owner/repo/x-Q4_K_M.gguf", std::path::Path::new(""), &d).unwrap(), d.join("owner/x-Q4_K_M.gguf"));
         let err = super::resolve_model("missing.gguf", &d, &d).unwrap_err();
         assert!(format!("{err:#}").contains("not a Hugging Face model"), "{err:#}");
-        let Some(super::Cmd::Serve { engine, .. }) = <super::Cli as clap::Parser>::try_parse_from(["rustingstrata", "serve"]).unwrap().cmd else { panic!() };
+        let Some(super::Cmd::Serve { engine, .. }) = <super::Cli as clap::Parser>::try_parse_from(["strata-pascal", "serve"]).unwrap().cmd else { panic!() };
         let routed = [super::Routed { alias: "fast".into(), path: d.join("a.gguf"), engine, ctx_given: false, device_given: false, forced: vec![] }];
         assert_eq!(super::default_target("fast", &routed, &d, &d).unwrap().path, d.join("a.gguf"));
         assert_eq!(super::default_target("b.gguf", &routed, &d, &d).unwrap().path, d.join("b.gguf"));
@@ -8629,7 +8629,7 @@ mod preset_tests {
         // A relative or dot-segment router path to the same file must still deduplicate against `--models-dir`.
         let sub = d.join("cfg");
         std::fs::create_dir_all(&sub).unwrap();
-        let Some(super::Cmd::Serve { engine, .. }) = <super::Cli as clap::Parser>::try_parse_from(["rustingstrata", "serve"]).unwrap().cmd else { panic!() };
+        let Some(super::Cmd::Serve { engine, .. }) = <super::Cli as clap::Parser>::try_parse_from(["strata-pascal", "serve"]).unwrap().cmd else { panic!() };
         let routed_dot = [super::Routed { alias: "fast".into(), path: sub.join("../a.gguf"), engine, ctx_given: false, device_given: false, forced: vec![] }];
         let ids_dot: Vec<_> = super::offered(&d, None, &[], &routed_dot, false).into_iter().filter(|m| m.1.path.starts_with(&d)).map(|m| m.0).collect();
         assert_eq!(ids_dot, ["fast", "b.gguf", "owner/x-Q4_K_M.gguf"]);
@@ -8647,10 +8647,10 @@ mod preset_tests {
 
         // Default `--kv` across CPU entry points resolves to real F32 storage.
         for argv in [
-            vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi"],
-            vec!["rustingstrata", "chat", "--model", "m.gguf"],
-            vec!["rustingstrata", "bench", "--model", "m.gguf"],
-            vec!["rustingstrata", "serve", "--model", "m.gguf"],
+            vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi"],
+            vec!["strata-pascal", "chat", "--model", "m.gguf"],
+            vec!["strata-pascal", "bench", "--model", "m.gguf"],
+            vec!["strata-pascal", "serve", "--model", "m.gguf"],
         ] {
             let cli = <super::Cli as clap::Parser>::try_parse_from(argv).unwrap();
             let mut engine = match cli.cmd.unwrap() {
@@ -8669,19 +8669,19 @@ mod preset_tests {
 
         // Explicit `--kv f16` selects real F16 storage.
         let Some(super::Cmd::Generate { mut engine, .. }) = <super::Cli as clap::Parser>::try_parse_from([
-            "rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--kv", "f16",
+            "strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--kv", "f16",
         ]).unwrap().cmd else { panic!() };
         let super::Runner::Cpu(_, st) = engine.runner(&m, &p).unwrap() else { panic!("expected CPU runner") };
         assert_eq!(st.kv_precision, CpuKvPrecision::F16);
 
         let Some(super::Cmd::Generate { mut engine, .. }) = <super::Cli as clap::Parser>::try_parse_from([
-            "rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--kv", "f32",
+            "strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--kv", "f32",
         ]).unwrap().cmd else { panic!() };
         let super::Runner::Cpu(_, st) = engine.runner(&m, &p).unwrap() else { panic!("expected CPU runner") };
         assert_eq!(st.kv_precision, CpuKvPrecision::F32);
 
         let Some(super::Cmd::Generate { mut engine, .. }) = <super::Cli as clap::Parser>::try_parse_from([
-            "rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--backend", "nonexistent-gpu",
+            "strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--backend", "nonexistent-gpu",
         ]).unwrap().cmd else { panic!() };
         engine.cpu_fallback = true;
         let super::Runner::Cpu(_, st) = engine.runner(&m, &p).unwrap() else { panic!("expected CPU fallback") };
@@ -8690,7 +8690,7 @@ mod preset_tests {
         // Unsupported GPU-only quantized or mixed modes fail explicitly on CPU rather than silently using F32.
         for bad in ["--kv=q8", "--kv=q4", "--kv=f16-q8", "--kv=f16-f32"] {
             let Some(super::Cmd::Generate { mut engine, .. }) = <super::Cli as clap::Parser>::try_parse_from([
-                "rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", bad,
+                "strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", bad,
             ]).unwrap().cmd else { panic!() };
             let err = engine.runner(&m, &p).err().expect("unsupported CPU KV mode must fail");
             assert!(format!("{err:#}").contains("CPU KV cache supports f16 and f32 only"), "{bad}: {err:#}");
@@ -8698,7 +8698,7 @@ mod preset_tests {
 
         // Unsupported GPU-only modes are also rejected on CPU fallback.
         let Some(super::Cmd::Generate { mut engine, .. }) = <super::Cli as clap::Parser>::try_parse_from([
-            "rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--backend", "nonexistent-gpu", "--kv", "q8",
+            "strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--backend", "nonexistent-gpu", "--kv", "q8",
         ]).unwrap().cmd else { panic!() };
         engine.cpu_fallback = true;
         let err = engine.runner(&m, &p).err().expect("unsupported CPU KV mode on fallback must fail");
@@ -8728,7 +8728,7 @@ mod preset_tests {
 
         let parse = |args: &[&str]| {
             let Some(Cmd::Serve { engine, .. }) = Cli::parse_from(
-                ["rustingstrata", "serve", "--gpu"].into_iter().chain(args.iter().copied())
+                ["strata-pascal", "serve", "--gpu"].into_iter().chain(args.iter().copied())
             ).cmd else { unreachable!() };
             engine
         };
@@ -8871,7 +8871,7 @@ mod preset_tests {
         // Explicit GPU request with an invalid backend and RPC worker must fail at admission,
         // before attempting to open GPU backends, run preflight, or connect to RPC workers.
         let Some(super::Cmd::Generate { mut engine, .. }) = <super::Cli as clap::Parser>::try_parse_from([
-            "rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi",
+            "strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi",
             "--gpu", "--backend", "nonexistent-gpu", "--rpc", "127.0.0.1:1",
         ]).unwrap().cmd else { panic!() };
         assert!(engine.gpu && !engine.cpu_fallback);
@@ -8888,7 +8888,7 @@ mod preset_tests {
     fn router_switches_presets_on_the_same_file() {
         let p = std::env::temp_dir().join(format!("strata-router-presets-{}.toml", std::process::id()));
         std::fs::write(&p, "[precise]\nmodel = 'a.gguf'\ntemp = 0\n[creative]\nmodel = 'a.gguf'\ntemp = 0.9\ntop-p = 0.8\n").unwrap();
-        let (_, router) = super::expand_router(["rustingstrata", "serve", "--router", p.to_str().unwrap()].map(std::ffi::OsString::from).to_vec()).unwrap();
+        let (_, router) = super::expand_router(["strata-pascal", "serve", "--router", p.to_str().unwrap()].map(std::ffi::OsString::from).to_vec()).unwrap();
         std::fs::remove_file(&p).unwrap();
         let routed: Vec<_> = router.unwrap().entries.into_iter().map(|r| super::Routed {
             alias: r.alias, path: r.model.into(), engine: r.engine, ctx_given: r.ctx_given, device_given: r.device_given, forced: r.forced,
@@ -8916,7 +8916,7 @@ mod preset_tests {
     }
     #[test]
     fn router_section_name_beats_even_the_loaded_filename() {
-        let Some(super::Cmd::Serve { engine, .. }) = <super::Cli as clap::Parser>::try_parse_from(["rustingstrata", "serve"]).unwrap().cmd else { panic!() };
+        let Some(super::Cmd::Serve { engine, .. }) = <super::Cli as clap::Parser>::try_parse_from(["strata-pascal", "serve"]).unwrap().cmd else { panic!() };
         let route = |alias: &str, file: &str| super::Routed {
             alias: alias.into(), path: file.into(), engine: engine.clone(), ctx_given: false, device_given: false, forced: vec![],
         };
@@ -8946,7 +8946,7 @@ mod preset_tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("cfg")).unwrap();
         std::fs::write(d.join("a.gguf"), b"GGUF").unwrap();
-        let Some(super::Cmd::Serve { engine, .. }) = <super::Cli as clap::Parser>::try_parse_from(["rustingstrata", "serve"]).unwrap().cmd else { panic!() };
+        let Some(super::Cmd::Serve { engine, .. }) = <super::Cli as clap::Parser>::try_parse_from(["strata-pascal", "serve"]).unwrap().cmd else { panic!() };
         let routed = [super::Routed { alias: "fast".into(), path: d.join("cfg/../a.gguf"), engine, ctx_given: false, device_given: false, forced: vec![] }];
         let other = super::ModelTarget::by_path(d.join("a.gguf"), &routed);
         assert!(super::Serving::other_model("fast", Some((&other, "fast".into())), &routed, Vec::new).is_none());
@@ -8956,13 +8956,13 @@ mod preset_tests {
     fn router_device_zero_marks_device_given_and_updates_ds_devices() {
         let p = std::env::temp_dir().join(format!("strata-router-dev0-{}.toml", std::process::id()));
         std::fs::write(&p, "device = [0, 1]\n[small]\nmodel = \"a.gguf\"\ndevice = 0\n[big]\nmodel = \"b.gguf\"\n").unwrap();
-        let (_, r) = super::expand_router(["rustingstrata", "serve", "--router", p.to_str().unwrap()].map(std::ffi::OsString::from).to_vec()).unwrap();
+        let (_, r) = super::expand_router(["strata-pascal", "serve", "--router", p.to_str().unwrap()].map(std::ffi::OsString::from).to_vec()).unwrap();
         let e = &r.unwrap().entries;
         assert_eq!((&e[0].engine.device[..], e[0].device_given), (&[0][..], true));
         assert_eq!((&e[1].engine.device[..], e[1].device_given), (&[0, 1][..], true));
         // Without top-level `device`, only the section setting `device = 0` marks `device_given`.
         std::fs::write(&p, "[small]\nmodel = \"a.gguf\"\ndevice = 0\n[plain]\nmodel = \"b.gguf\"\n").unwrap();
-        let (_, r) = super::expand_router(["rustingstrata", "serve", "--router", p.to_str().unwrap()].map(std::ffi::OsString::from).to_vec()).unwrap();
+        let (_, r) = super::expand_router(["strata-pascal", "serve", "--router", p.to_str().unwrap()].map(std::ffi::OsString::from).to_vec()).unwrap();
         let e = &r.unwrap().entries;
         assert_eq!((&e[0].engine.device[..], e[0].device_given), (&[0][..], true));
         assert_eq!((&e[1].engine.device[..], e[1].device_given), (&[0][..], false));
@@ -8984,24 +8984,24 @@ mod preset_tests {
         std::fs::write(&p, "k = \"q8\"\nv = \"q4\"\n[sym]\nmodel = \"a.gguf\"\nkv = \"f16\"\n[mix]\nmodel = \"b.gguf\"\nkv = \"f16\"\nv = \"q2\"\n[inherit]\nmodel = \"c.gguf\"\n").unwrap();
         let f = p.to_str().unwrap();
         let eff = |e: &super::Engine| super::effective_kv(&e.kv, e.k.as_deref(), e.v.as_deref()).unwrap();
-        let (_, r) = super::expand_router(["rustingstrata", "serve", "--router", f].map(std::ffi::OsString::from).to_vec()).unwrap();
+        let (_, r) = super::expand_router(["strata-pascal", "serve", "--router", f].map(std::ffi::OsString::from).to_vec()).unwrap();
         let e = &r.unwrap().entries;
         assert_eq!(eff(&e[0].engine), ("f16".into(), "f16".into()), "section kv must override top-level k/v");
         assert_eq!(eff(&e[1].engine), ("f16".into(), "q2".into()), "section kv+v must override top-level k/v");
         assert_eq!(eff(&e[2].engine), ("q8".into(), "q4".into()), "section without kv keeps top-level k/v");
         // CLI `--kv` wins over both top-level and section `k`/`v`.
-        let (out, r) = super::expand_router(["rustingstrata", "serve", "--router", f, "--kv", "f16"].map(std::ffi::OsString::from).to_vec()).unwrap();
+        let (out, r) = super::expand_router(["strata-pascal", "serve", "--router", f, "--kv", "f16"].map(std::ffi::OsString::from).to_vec()).unwrap();
         let m = super::cli_command().try_get_matches_from(&out).unwrap();
         let Some(super::Cmd::Serve { engine, .. }) = <super::Cli as clap::FromArgMatches>::from_arg_matches(&m).unwrap().cmd else { panic!() };
         assert_eq!(eff(&engine), ("f16".into(), "f16".into()), "CLI --kv must override router top-level k/v");
         assert_eq!(eff(&r.unwrap().entries[2].engine), ("f16".into(), "f16".into()), "CLI --kv must override router section k/v");
         // Top-level `kv` still combines with a section overriding only one half (`k`).
         std::fs::write(&p, "kv = \"q8\"\n[half]\nmodel = \"a.gguf\"\nk = \"f16\"\n").unwrap();
-        let (_, r) = super::expand_router(["rustingstrata", "serve", "--router", f].map(std::ffi::OsString::from).to_vec()).unwrap();
+        let (_, r) = super::expand_router(["strata-pascal", "serve", "--router", f].map(std::ffi::OsString::from).to_vec()).unwrap();
         assert_eq!(eff(&r.unwrap().entries[0].engine), ("f16".into(), "q8".into()));
         // Same for `--preset`: CLI `--kv` replaces preset `k`/`v`.
         std::fs::write(&p, "k = \"q8\"\nv = \"q4\"\n").unwrap();
-        let out = super::expand_preset(["rustingstrata", "serve", "--preset", f, "--kv", "f16"].map(std::ffi::OsString::from).to_vec()).unwrap();
+        let out = super::expand_preset(["strata-pascal", "serve", "--preset", f, "--kv", "f16"].map(std::ffi::OsString::from).to_vec()).unwrap();
         let m = super::cli_command().try_get_matches_from(&out).unwrap();
         let Some(super::Cmd::Serve { engine, .. }) = <super::Cli as clap::FromArgMatches>::from_arg_matches(&m).unwrap().cmd else { panic!() };
         assert_eq!(eff(&engine), ("f16".into(), "f16".into()), "CLI --kv must override preset k/v");
@@ -9020,20 +9020,20 @@ mod preset_tests {
     fn command_line_wins_and_other_commands_keys_are_skipped() {
         let p = std::env::temp_dir().join(format!("strata-preset-{}.toml", std::process::id()));
         std::fs::write(&p, "ctx = 4096\nkv = \"q8\"\nfixed_experts = true\nllama_numerics = false\napi_key = \"x\"\n").unwrap();
-        let args = ["rustingstrata", "chat", "--model", "m.gguf", "--preset", p.to_str().unwrap(), "--ctx", "8192"].map(std::ffi::OsString::from).to_vec();
+        let args = ["strata-pascal", "chat", "--model", "m.gguf", "--preset", p.to_str().unwrap(), "--ctx", "8192"].map(std::ffi::OsString::from).to_vec();
         let out = super::expand_preset(args).unwrap();
         let out: Vec<_> = out.iter().map(|a| a.to_str().unwrap()).collect();
-        assert_eq!(out, ["rustingstrata", "chat", "--kv=q8", "--fixed-experts", "--model", "m.gguf", "--preset", p.to_str().unwrap(), "--ctx", "8192"]);
+        assert_eq!(out, ["strata-pascal", "chat", "--kv=q8", "--fixed-experts", "--model", "m.gguf", "--preset", p.to_str().unwrap(), "--ctx", "8192"]);
         let m = super::cli_command().try_get_matches_from(&out).unwrap();
         let Some(super::Cmd::Chat { engine, .. }) = <super::Cli as clap::FromArgMatches>::from_arg_matches(&m).unwrap().cmd else { panic!() };
         assert_eq!((engine.ctx, engine.kv.as_str(), engine.fixed_experts), (8192, "q8", true));
         std::fs::write(&p, "ctxx = 1\n").unwrap();
-        let err = super::expand_preset(["rustingstrata", "chat", "--preset", p.to_str().unwrap()].map(std::ffi::OsString::from).to_vec()).unwrap_err();
+        let err = super::expand_preset(["strata-pascal", "chat", "--preset", p.to_str().unwrap()].map(std::ffi::OsString::from).to_vec()).unwrap_err();
         assert!(format!("{err:#}").contains("`ctxx` is not a flag"), "{err:#}");
         // A preset does not name a router, for `serve` or for the commands that would skip the key.
         std::fs::write(&p, "router = \"r.toml\"\n").unwrap();
         for cmd in ["serve", "chat"] {
-            let err = super::expand_preset(["rustingstrata", cmd, "--preset", p.to_str().unwrap()].map(std::ffi::OsString::from).to_vec()).unwrap_err();
+            let err = super::expand_preset(["strata-pascal", cmd, "--preset", p.to_str().unwrap()].map(std::ffi::OsString::from).to_vec()).unwrap_err();
             assert!(format!("{err:#}").contains("`router` cannot go in a preset"), "{cmd}: {err:#}");
         }
         let _ = std::fs::remove_file(&p);
@@ -9056,8 +9056,8 @@ mod flag_tests {
     fn reasoning_effort_flag_takes_levels_and_inkling_numbers() {
         for ok in ["none", "off", "low", "high", "xhigh", "max", "0", "0.5", "0.99"] { assert_eq!(super::parse_effort(ok).as_deref(), Ok(ok)); }
         for bad in ["hgih", "", "1", "-0.1", "medium-ish"] { assert!(super::parse_effort(bad).is_err(), "{bad}"); }
-        assert!(super::Cli::try_parse_from(["rustingstrata", "serve", "--reasoning-effort", "hgih"]).is_err());
-        assert!(super::Cli::try_parse_from(["rustingstrata", "serve", "--reasoning-effort", "xhigh"]).is_ok());
+        assert!(super::Cli::try_parse_from(["strata-pascal", "serve", "--reasoning-effort", "hgih"]).is_err());
+        assert!(super::Cli::try_parse_from(["strata-pascal", "serve", "--reasoning-effort", "xhigh"]).is_ok());
     }
 
     #[test]
@@ -9121,7 +9121,7 @@ mod flag_tests {
     #[test]
     fn serve_takes_an_mcp_file() {
         use clap::Parser;
-        let Some(super::Cmd::Serve { mcp, .. }) = super::Cli::try_parse_from(["rustingstrata", "serve", "--mcp", "/tmp/m.json"]).unwrap().cmd else { panic!() };
+        let Some(super::Cmd::Serve { mcp, .. }) = super::Cli::try_parse_from(["strata-pascal", "serve", "--mcp", "/tmp/m.json"]).unwrap().cmd else { panic!() };
         assert_eq!(mcp, Some(std::path::PathBuf::from("/tmp/m.json")));
     }
 
@@ -9276,7 +9276,7 @@ mod flag_tests {
     fn a_router_section_sets_ple_rows_for_its_model_only() {
         let p = std::env::temp_dir().join(format!("strata-router-ple-rows-{}.toml", std::process::id()));
         std::fs::write(&p, "ple-rows = \"ram\"\n\n[a]\nmodel = \"a.gguf\"\nple-rows = \"disk\"\n\n[b]\nmodel = \"b.gguf\"\n").unwrap();
-        let args = ["rustingstrata", "serve", "--router", p.to_str().unwrap()].map(std::ffi::OsString::from).to_vec();
+        let args = ["strata-pascal", "serve", "--router", p.to_str().unwrap()].map(std::ffi::OsString::from).to_vec();
         let e = super::expand_router(args).unwrap().1.unwrap().entries;
         assert_eq!((e[0].engine.ple_rows.as_deref(), e[1].engine.ple_rows.as_deref()), (Some("disk"), Some("ram")),
             "a section's own, else the shared one");
@@ -9476,7 +9476,7 @@ mod bench_tests {
         let Some(path) = std::env::var_os("STRATA_CPU_PARITY_MODEL") else { return };
         let g = Gguf::open(Path::new(&path)).unwrap();
         let reference = Model::load(&g).unwrap();
-        let Some(Cmd::Bench { mut engine, .. }) = Cli::parse_from(["rustingstrata", "bench", "--model", "fixture"]).cmd else { unreachable!() };
+        let Some(Cmd::Bench { mut engine, .. }) = Cli::parse_from(["strata-pascal", "bench", "--model", "fixture"]).cmd else { unreachable!() };
         let model = engine.load_inference_model(&g, None).unwrap();
         let mut a = State::new(&reference.cfg);
         let mut b = State::new(&model.cfg);
@@ -9610,9 +9610,9 @@ mod bench_tests {
 
     #[test]
     fn bench_record_rejects_json_out_dash() {
-        let e = Cli::try_parse_from(["rustingstrata", "bench", "--model", "m.gguf", "--json-out", "-"]).err().unwrap();
+        let e = Cli::try_parse_from(["strata-pascal", "bench", "--model", "m.gguf", "--json-out", "-"]).err().unwrap();
         assert!(e.to_string().contains("stdout carries the text block"), "{e}");
-        assert!(Cli::try_parse_from(["rustingstrata", "bench", "--model", "m.gguf", "--json-out", "/tmp/x.json"]).is_ok());
+        assert!(Cli::try_parse_from(["strata-pascal", "bench", "--model", "m.gguf", "--json-out", "/tmp/x.json"]).is_ok());
     }
 }
 
@@ -9741,7 +9741,7 @@ mod calibrate_cli_tests {
     #[test]
     fn cli_parses_the_v2_calibration_flags() {
         let cli = Cli::try_parse_from([
-            "rustingstrata", "calibrate", "--model", "m.gguf", "--samples", "7", "--reps", "2",
+            "strata-pascal", "calibrate", "--model", "m.gguf", "--samples", "7", "--reps", "2",
             "--pp", "128,512", "--tg", "16", "--chunk-values", "1024,2048", "--task", "user:prompts.txt",
             "--seed", "9", "--dry-run",
         ]).unwrap();
@@ -9756,13 +9756,13 @@ mod calibrate_cli_tests {
             }
             _other => panic!("wrong command"),
         }
-        assert!(Cli::try_parse_from(["rustingstrata", "calibrate", "--model", "m.gguf", "--chunk-values", "1024,0"]).is_err(), "chunk 0 is the server's own chunk, not a size");
+        assert!(Cli::try_parse_from(["strata-pascal", "calibrate", "--model", "m.gguf", "--chunk-values", "1024,0"]).is_err(), "chunk 0 is the server's own chunk, not a size");
     }
 
     #[test]
     fn calibrate_takes_the_setup_flags_of_the_runs_and_hands_them_to_bench() {
         let cli = Cli::try_parse_from([
-            "rustingstrata", "calibrate", "--model", "m.gguf", "--kv", "turbo4-3", "--k", "q8", "--v", "f16", "--ple", "t.gguf",
+            "strata-pascal", "calibrate", "--model", "m.gguf", "--kv", "turbo4-3", "--k", "q8", "--v", "f16", "--ple", "t.gguf",
             "--ple-rows", "disk", "--threads", "6", "--cache-ram", "0", "--arena", "--host-share", "4",
         ]).unwrap();
         let Some(Cmd::Calibrate { kv, setup, .. }) = cli.cmd else { panic!("wrong command") };
@@ -9771,9 +9771,9 @@ mod calibrate_cli_tests {
         let args = setup.args();
         assert_eq!(args, ["--k", "q8", "--v", "f16", "--ple-rows", "disk", "--threads", "6", "--cache-ram", "0", "--host-share", "4", "--arena"]);
         // `bench` must take every one of them, with the flags calibrate always passes.
-        let bench = ["rustingstrata", "bench", "--model", "m.gguf", "--kv", "turbo4-3"].into_iter().chain(args.iter().map(String::as_str));
+        let bench = ["strata-pascal", "bench", "--model", "m.gguf", "--kv", "turbo4-3"].into_iter().chain(args.iter().map(String::as_str));
         assert!(matches!(Cli::try_parse_from(bench).unwrap().cmd, Some(Cmd::Bench { .. })));
-        let spec = Cli::try_parse_from(["rustingstrata", "calibrate", "spec", "--model", "m.gguf", "--v", "q4", "--ple", "t.gguf"]).unwrap();
+        let spec = Cli::try_parse_from(["strata-pascal", "calibrate", "spec", "--model", "m.gguf", "--v", "q4", "--ple", "t.gguf"]).unwrap();
         let Some(Cmd::Calibrate { sub: Some(CalibrateSub::Spec { setup, .. }), .. }) = spec.cmd else { panic!("wrong command") };
         assert_eq!(setup.args(), ["--v", "q4"]);
     }
@@ -9781,7 +9781,7 @@ mod calibrate_cli_tests {
     #[test]
     fn serve_calibrate_forwards_kv_setup_and_aux_flag() {
         let cli = Cli::try_parse_from([
-            "rustingstrata", "serve", "--model", "m.gguf", "--gpu",
+            "strata-pascal", "serve", "--model", "m.gguf", "--gpu",
             "--ctx", "32768", "--kv", "turbo4-3", "--k", "q8", "--v", "f16", "--kv-host", "3", "--ple-rows", "disk",
             "--threads", "6", "--cache-ram", "0", "--ram-margin", "1024", "--max-ram", "8192",
             "--cpu-frac", "0.5", "--host-share", "4", "--arena", "--pin", "--prefill-cpu",
@@ -9804,7 +9804,7 @@ mod calibrate_cli_tests {
         ]);
 
         // Every forwarded flag must round-trip cleanly through `bench_sample_args` into `Cmd::Bench`.
-        let mut bench_args = vec![std::ffi::OsString::from("rustingstrata")];
+        let mut bench_args = vec![std::ffi::OsString::from("strata-pascal")];
         bench_args.extend(bench_sample_args(&s, &Knobs::default(), &s.pp, s.reps, Path::new("out.json"), None));
         let Some(Cmd::Bench { engine: bench, .. }) = Cli::try_parse_from(&bench_args).unwrap().cmd else { panic!("wrong command") };
         assert_eq!(bench.ctx, 32768);
@@ -9837,7 +9837,7 @@ mod calibrate_cli_tests {
 
         // `--draft-model` maps to `--draft-model` (and takes precedence over `--mtp-model`), while defaults emit no extra flags.
         let cli_draft = Cli::try_parse_from([
-            "rustingstrata", "serve", "--model", "m.gguf", "--gpu",
+            "strata-pascal", "serve", "--model", "m.gguf", "--gpu",
             "--mtp-model", "head.gguf", "--draft-model", "draft.gguf",
         ]).unwrap();
         let Some(Cmd::Serve { engine: e_draft, .. }) = cli_draft.cmd else { panic!("wrong command") };
@@ -9850,7 +9850,7 @@ mod calibrate_cli_tests {
     #[test]
     fn bench_sample_args_maps_direct_and_indexed_knobs() {
         let parse = |args: Vec<std::ffi::OsString>| {
-            let mut argv = vec![std::ffi::OsString::from("rustingstrata")];
+            let mut argv = vec![std::ffi::OsString::from("strata-pascal")];
             argv.extend(args);
             let Some(Cmd::Bench { engine, .. }) = Cli::try_parse_from(&argv).unwrap().cmd else { panic!("wrong command") };
             engine
@@ -9908,7 +9908,7 @@ mod calibrate_cli_tests {
     #[test]
     fn cli_parses_the_spec_subcommand() {
         let cli = Cli::try_parse_from([
-            "rustingstrata", "calibrate", "spec", "--model", "m.gguf", "--tasks", "prose,coding",
+            "strata-pascal", "calibrate", "spec", "--model", "m.gguf", "--tasks", "prose,coding",
             "--spec-types", "none,ngram-simple,ngram-mod", "--draft-max", "4,8", "--ngram-n", "3,6",
             "--samples", "5", "--dry-run",
         ]).unwrap();
@@ -9990,12 +9990,12 @@ mod calibrate_cli_tests {
     #[test]
     fn a_pinned_threads_flag_is_not_searched_in_either_spelling() {
         for flags in [vec!["--threads", "4"], vec!["--threads=4"]] {
-            let argv = ["rustingstrata", "calibrate", "--model", "m.gguf"].into_iter().chain(flags);
+            let argv = ["strata-pascal", "calibrate", "--model", "m.gguf"].into_iter().chain(flags);
             let Some(Cmd::Calibrate { setup, .. }) = Cli::try_parse_from(argv).unwrap().cmd else { panic!("wrong command") };
             assert_eq!(setup.args(), ["--threads", "4"]);
             assert!(threads_to_search(setup.threads, Some(6)).is_empty());
         }
-        let Some(Cmd::Calibrate { setup, .. }) = Cli::try_parse_from(["rustingstrata", "calibrate", "--model", "m.gguf"]).unwrap().cmd
+        let Some(Cmd::Calibrate { setup, .. }) = Cli::try_parse_from(["strata-pascal", "calibrate", "--model", "m.gguf"]).unwrap().cmd
             else { panic!("wrong command") };
         assert_eq!(threads_to_search(setup.threads, Some(6)), vec![3, 4, 5, 6]);
     }
@@ -10193,7 +10193,7 @@ mod calibrate_cli_tests {
         use rusting_strata::nemochonk::forward::Chunk;
         for cmd in [&["generate", "--prompt", "x"][..], &["serve"], &["bench"], &["score", "--input", "x"], &["chat"], &["perplexity", "--file", "x"]] {
             let chunk = |flags: &[&str]| {
-                let argv = ["rustingstrata"].iter().chain(cmd).chain(&["--model", "m.gguf"]).chain(flags);
+                let argv = ["strata-pascal"].iter().chain(cmd).chain(&["--model", "m.gguf"]).chain(flags);
                 let engine = match Cli::try_parse_from(argv).unwrap().cmd {
                     Some(Cmd::Generate { engine, .. } | Cmd::Serve { engine, .. } | Cmd::Bench { engine, .. } | Cmd::Score { engine, .. }
                         | Cmd::Chat { engine, .. } | Cmd::Perplexity { engine, .. }) => engine,
@@ -10359,39 +10359,39 @@ mod pretty_cli_tests {
 
     #[test]
     fn serve_defaults_to_timestamped_logs_and_pretty_is_opt_in() {
-        let cli = Cli::try_parse_from(["rustingstrata", "serve"]).unwrap();
+        let cli = Cli::try_parse_from(["strata-pascal", "serve"]).unwrap();
         let Some(Cmd::Serve { engine, .. }) = cli.cmd else { panic!("expected serve") };
         assert!(!engine.pretty);
         assert!(!engine.graph);
 
-        assert!(Cli::try_parse_from(["rustingstrata", "serve", "--graph"]).is_err());
-        assert!(Cli::try_parse_from(["rustingstrata", "serve", "--status-graph"]).is_err());
-        assert!(Cli::try_parse_from(["rustingstrata", "serve", "--ugly"]).is_err());
+        assert!(Cli::try_parse_from(["strata-pascal", "serve", "--graph"]).is_err());
+        assert!(Cli::try_parse_from(["strata-pascal", "serve", "--status-graph"]).is_err());
+        assert!(Cli::try_parse_from(["strata-pascal", "serve", "--ugly"]).is_err());
 
-        let cli = Cli::try_parse_from(["rustingstrata", "serve", "--pretty", "--graph"]).unwrap();
+        let cli = Cli::try_parse_from(["strata-pascal", "serve", "--pretty", "--graph"]).unwrap();
         let Some(Cmd::Serve { engine, host, .. }) = cli.cmd else { panic!("expected serve") };
         assert!(engine.pretty);
         assert!(engine.graph);
         assert_eq!(host.max_body, 8);
 
-        let cli = Cli::try_parse_from(["rustingstrata", "serve", "--max-body", "64"]).unwrap();
+        let cli = Cli::try_parse_from(["strata-pascal", "serve", "--max-body", "64"]).unwrap();
         let Some(Cmd::Serve { host, .. }) = cli.cmd else { panic!("expected serve") };
         assert_eq!(host.max_body, 64);
     }
 
     #[test]
     fn calibrate_defaults_to_timestamped_logs_and_pretty_is_opt_in() {
-        let cli = Cli::try_parse_from(["rustingstrata", "calibrate", "--model", "m.gguf"]).unwrap();
+        let cli = Cli::try_parse_from(["strata-pascal", "calibrate", "--model", "m.gguf"]).unwrap();
         let Some(Cmd::Calibrate { pretty, graph, .. }) = cli.cmd else { panic!("expected calibrate") };
         assert!(!pretty);
         assert!(!graph);
 
-        assert!(Cli::try_parse_from(["rustingstrata", "calibrate", "--model", "m.gguf", "--graph"]).is_err());
-        assert!(Cli::try_parse_from(["rustingstrata", "calibrate", "--model", "m.gguf", "--status-graph"]).is_err());
-        assert!(Cli::try_parse_from(["rustingstrata", "calibrate", "--model", "m.gguf", "--ugly"]).is_err());
+        assert!(Cli::try_parse_from(["strata-pascal", "calibrate", "--model", "m.gguf", "--graph"]).is_err());
+        assert!(Cli::try_parse_from(["strata-pascal", "calibrate", "--model", "m.gguf", "--status-graph"]).is_err());
+        assert!(Cli::try_parse_from(["strata-pascal", "calibrate", "--model", "m.gguf", "--ugly"]).is_err());
 
         let cli = Cli::try_parse_from([
-            "rustingstrata", "calibrate", "--model", "m.gguf", "--pretty", "--graph",
+            "strata-pascal", "calibrate", "--model", "m.gguf", "--pretty", "--graph",
         ]).unwrap();
         let Some(Cmd::Calibrate { pretty, graph, .. }) = cli.cmd else { panic!("expected calibrate") };
         assert!(pretty);
@@ -10536,7 +10536,7 @@ mod prompt_cache_path_tests {
 
     #[test]
     fn serve_cli_accepts_prompt_cache_directory() {
-        let cli = Cli::try_parse_from(["rustingstrata", "serve", "--prompt-cache", "/var/cache/strata/"]).unwrap();
+        let cli = Cli::try_parse_from(["strata-pascal", "serve", "--prompt-cache", "/var/cache/strata/"]).unwrap();
         let Some(Cmd::Serve { engine, .. }) = cli.cmd else { panic!("expected serve") };
         assert_eq!(engine.prompt_cache.as_deref(), Some(Path::new("/var/cache/strata/")));
     }
@@ -10803,7 +10803,7 @@ mod dockerignore_tests {
         assert!(is_dockerignored(&rules, "docs/HOSTING.md"));
         assert!(is_dockerignored(&rules, "docs/BENCHMARKS.md"));
         assert!(is_dockerignored(&rules, "docs/parity/cross-backend.json"));
-        assert!(is_dockerignored(&rules, "target/release/rustingstrata"));
+        assert!(is_dockerignored(&rules, "target/release/strata-pascal"));
         assert!(is_dockerignored(&rules, ".git/HEAD"));
         assert!(is_dockerignored(&rules, ".github/workflows/ci.yml"));
         assert!(is_dockerignored(&rules, "examples/ds_run.rs"));

@@ -22,7 +22,7 @@
 //! `llama.cpp` / `ggml` is distributed under the MIT License
 //! (Copyright (c) 2023-2024 The ggml authors; Copyright (c) 2023-2026
 //! Georgi Gerganov and contributors). Only the mathematical reduction
-//! specification is referenced here; RustingStrata remains governed by
+//! specification is referenced here; Strata-Pascal remains governed by
 //! `LICENSE.md` (Section 7 covers third-party components).
 
 /// Precision policy for scalar CPU reductions.
@@ -31,7 +31,7 @@
 /// existing operators in [`crate::ops`].
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub enum ReductionPrecision {
-    /// Existing RustingStrata FP32 accumulation path (default).
+    /// Existing Strata-Pascal FP32 accumulation path (default).
     #[default]
     Fp32,
     /// FP64 reduction accumulation with FP32 inputs, weights, and outputs.

@@ -23,7 +23,7 @@ chat = [
     "Give me a simple recipe for pancakes.",
 ]
 lic = (
-    root / "docs/superpowers/specs/2026-10-06-rusting-strata-v1-design.md"
+    root / "docs/superpowers/specs/2026-10-06-strata-pascal-v1-design.md"
 ).read_text()[:2400]
 long_docs = [
     "Summarize this design document in five bullet points:\n\n" + lic,

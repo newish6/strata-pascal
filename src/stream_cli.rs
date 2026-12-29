@@ -658,7 +658,7 @@ mod tests {
     #[test]
     fn runner_backend_selection_handles_empty_and_unavailable_devices() {
         let Cmd::Generate { mut engine, .. } = Cli::try_parse_from([
-            "rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu",
+            "strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu",
         ]).unwrap().cmd.unwrap() else { unreachable!() };
 
         for (devices, backend, expected) in [
@@ -691,15 +691,15 @@ mod tests {
     #[test]
     fn resident_layers_flag_parses_and_rejects_incompatible_options() {
         for args in [
-            vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--mtp", "0", "--resident-layers", "12"],
-            vec!["rustingstrata", "chat", "--model", "m.gguf", "--gpu", "--mtp", "0", "--resident-layers", "12"],
-            vec!["rustingstrata", "bench", "--model", "m.gguf", "--gpu", "--mtp", "0", "--resident-layers", "12"],
-            vec!["rustingstrata", "score", "--model", "m.gguf", "--input", "in.json", "--gpu", "--mtp", "0", "--resident-layers", "12"],
-            vec!["rustingstrata", "perplexity", "--model", "m.gguf", "--file", "in.txt", "--gpu", "--mtp", "0", "--resident-layers", "12"],
-            vec!["rustingstrata", "serve", "--gpu", "--mtp", "0", "--resident-layers", "12"],
-            vec!["rustingstrata", "bench", "--model", "m.gguf", "--gpu", "--resident-layers", "12", "--kv", "q2"],
-            vec!["rustingstrata", "bench", "--model", "m.gguf", "--gpu", "--resident-layers", "12", "--kv", "q4"],
-            vec!["rustingstrata", "bench", "--model", "m.gguf", "--gpu", "--resident-layers", "12", "--kv", "q8"],
+            vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--mtp", "0", "--resident-layers", "12"],
+            vec!["strata-pascal", "chat", "--model", "m.gguf", "--gpu", "--mtp", "0", "--resident-layers", "12"],
+            vec!["strata-pascal", "bench", "--model", "m.gguf", "--gpu", "--mtp", "0", "--resident-layers", "12"],
+            vec!["strata-pascal", "score", "--model", "m.gguf", "--input", "in.json", "--gpu", "--mtp", "0", "--resident-layers", "12"],
+            vec!["strata-pascal", "perplexity", "--model", "m.gguf", "--file", "in.txt", "--gpu", "--mtp", "0", "--resident-layers", "12"],
+            vec!["strata-pascal", "serve", "--gpu", "--mtp", "0", "--resident-layers", "12"],
+            vec!["strata-pascal", "bench", "--model", "m.gguf", "--gpu", "--resident-layers", "12", "--kv", "q2"],
+            vec!["strata-pascal", "bench", "--model", "m.gguf", "--gpu", "--resident-layers", "12", "--kv", "q4"],
+            vec!["strata-pascal", "bench", "--model", "m.gguf", "--gpu", "--resident-layers", "12", "--kv", "q8"],
         ] {
             let cmd = Cli::try_parse_from(args).unwrap().cmd.unwrap();
             let engine = match &cmd {
@@ -716,22 +716,22 @@ mod tests {
         }
 
         for (bad_args, needle) in [
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--resident-layers", "12"], "--gpu"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--arena"], "--arena"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--rpc", "127.0.0.1:50052"], "--rpc"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--device", "0,1"], "single GPU"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--split", "100"], "--split"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--chunk", "dynamic"], "fixed --chunk"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--mtp", "1"], "--mtp 0"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--spec-type", "ngram"], "--spec-type none"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--lora", "a.gguf:1.0"], "--lora"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--draft-model", "d.gguf"], "--draft-model"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--mtp-model", "m.gguf"], "--mtp-model"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--prompt-cache", "c.stratapc"], "--prompt-cache"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--kv", "q5"], "f16 K and V"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--kv", "f16-q8"], "V=q8"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--k", "q8"], "K=q8"),
-            (vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--v", "q4"], "V=q4"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--resident-layers", "12"], "--gpu"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--arena"], "--arena"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--rpc", "127.0.0.1:50052"], "--rpc"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--device", "0,1"], "single GPU"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--split", "100"], "--split"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--chunk", "dynamic"], "fixed --chunk"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--mtp", "1"], "--mtp 0"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--spec-type", "ngram"], "--spec-type none"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--lora", "a.gguf:1.0"], "--lora"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--draft-model", "d.gguf"], "--draft-model"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--mtp-model", "m.gguf"], "--mtp-model"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--prompt-cache", "c.stratapc"], "--prompt-cache"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--kv", "q5"], "f16 K and V"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--kv", "f16-q8"], "V=q8"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--k", "q8"], "K=q8"),
+            (vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--v", "q4"], "V=q4"),
         ] {
             let Cmd::Generate { engine, .. } = Cli::try_parse_from(bad_args).unwrap().cmd.unwrap() else { unreachable!() };
             let msg = engine.validate_streaming_cli().unwrap_err().to_string();
@@ -740,20 +740,20 @@ mod tests {
 
         // Serve --parallel > 1 rejected via run validation check
         let Cmd::Serve { host, mut engine, .. } = Cli::try_parse_from([
-            "rustingstrata", "serve", "--gpu", "--parallel", "2", "--resident-layers", "12",
+            "strata-pascal", "serve", "--gpu", "--parallel", "2", "--resident-layers", "12",
         ]).unwrap().cmd.unwrap() else { unreachable!() };
         engine.parallel = host.parallel;
         assert!(engine.validate_streaming_cli().unwrap_err().to_string().contains("--parallel > 1"));
 
         let Cmd::Serve { engine, .. } = Cli::try_parse_from([
-            "rustingstrata", "serve", "--gpu", "--resident-layers", "12",
+            "strata-pascal", "serve", "--gpu", "--resident-layers", "12",
         ]).unwrap().cmd.unwrap() else { unreachable!() };
         engine.with(&serde_json::json!({"kv": "q8"})).unwrap().validate_streaming_cli().unwrap();
         assert!(engine.with(&serde_json::json!({"kv": "q5"})).unwrap().validate_streaming_cli().unwrap_err().to_string().contains("f16 K and V"));
 
         // Architecture-level OWN_ARCHS rejection via open_model_with_defer
         let Cmd::Generate { mut engine, .. } = Cli::try_parse_from([
-            "rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--mtp", "0", "--resident-layers", "4",
+            "strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--mtp", "0", "--resident-layers", "4",
         ]).unwrap().cmd.unwrap() else { unreachable!() };
         let own_path = std::env::temp_dir().join(format!("strata_stream_own_arch_{}.gguf", std::process::id()));
         let mut gguf = Vec::new();
@@ -794,11 +794,11 @@ mod tests {
         for mode_str in ["sync", "async"] {
             let expected = WeightStreamMode::parse(mode_str).unwrap();
             for args in [
-                vec!["rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--mtp", "0", "--resident-layers", "12", "--weight-stream", mode_str],
-                vec!["rustingstrata", "bench", "--model", "m.gguf", "--gpu", "--mtp", "0", "--resident-layers", "12", "--weight-stream", mode_str],
-                vec!["rustingstrata", "score", "--model", "m.gguf", "--input", "in.json", "--gpu", "--mtp", "0", "--resident-layers", "12", "--weight-stream", mode_str],
-                vec!["rustingstrata", "perplexity", "--model", "m.gguf", "--file", "in.txt", "--gpu", "--mtp", "0", "--resident-layers", "12", "--weight-stream", mode_str],
-                vec!["rustingstrata", "serve", "--gpu", "--mtp", "0", "--resident-layers", "12", "--weight-stream", mode_str],
+                vec!["strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--mtp", "0", "--resident-layers", "12", "--weight-stream", mode_str],
+                vec!["strata-pascal", "bench", "--model", "m.gguf", "--gpu", "--mtp", "0", "--resident-layers", "12", "--weight-stream", mode_str],
+                vec!["strata-pascal", "score", "--model", "m.gguf", "--input", "in.json", "--gpu", "--mtp", "0", "--resident-layers", "12", "--weight-stream", mode_str],
+                vec!["strata-pascal", "perplexity", "--model", "m.gguf", "--file", "in.txt", "--gpu", "--mtp", "0", "--resident-layers", "12", "--weight-stream", mode_str],
+                vec!["strata-pascal", "serve", "--gpu", "--mtp", "0", "--resident-layers", "12", "--weight-stream", mode_str],
             ] {
                 let cmd = Cli::try_parse_from(args).unwrap().cmd.unwrap();
                 let engine = match &cmd {
@@ -816,13 +816,13 @@ mod tests {
 
         // 2. Invalid --weight-stream argument value rejected at parse time.
         assert!(Cli::try_parse_from([
-            "rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--weight-stream", "turbo"
+            "strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--weight-stream", "turbo"
         ]).is_err());
 
         // 3. --weight-stream without --resident-layers must be rejected.
         for mode_str in ["sync", "async"] {
             let Cmd::Generate { engine, .. } = Cli::try_parse_from([
-                "rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--weight-stream", mode_str,
+                "strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--weight-stream", mode_str,
             ]).unwrap().cmd.unwrap() else { unreachable!() };
             let msg = engine.validate_streaming_cli().unwrap_err().to_string();
             assert!(msg.contains("--weight-stream requires --resident-layers"), "{msg}");
@@ -830,7 +830,7 @@ mod tests {
 
         // 4. An omitted mode uses one async slot on supported GPUs and sync elsewhere.
         let Cmd::Generate { engine: def_engine, .. } = Cli::try_parse_from([
-            "rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12",
+            "strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12",
         ]).unwrap().cmd.unwrap() else { unreachable!() };
         let cap = AsyncCopyCapability::DedicatedCopyQueue;
         let no_cal = &serde_json::Value::Null;
@@ -849,7 +849,7 @@ mod tests {
 
         // 5. Async single-buffer, double-buffer, and invalid env rejection.
         let Cmd::Generate { engine: async_engine, .. } = Cli::try_parse_from([
-            "rustingstrata", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--weight-stream", "async",
+            "strata-pascal", "generate", "--model", "m.gguf", "--prompt", "hi", "--gpu", "--resident-layers", "12", "--weight-stream", "async",
         ]).unwrap().cmd.unwrap() else { unreachable!() };
         assert_eq!(async_engine.stream_config_with(no_cal, cap, None, None).unwrap(), Some(WeightStreamConfig::async_double()));
         assert_eq!(async_engine.stream_config_with(no_cal, cap, Some("1"), Some("0")).unwrap(), Some(WeightStreamConfig::async_single()));
@@ -862,7 +862,7 @@ mod tests {
 
         // 6. /api/load JSON support for weight_stream.
         let Cmd::Serve { engine: srv, .. } = Cli::try_parse_from([
-            "rustingstrata", "serve", "--gpu", "--resident-layers", "12",
+            "strata-pascal", "serve", "--gpu", "--resident-layers", "12",
         ]).unwrap().cmd.unwrap() else { unreachable!() };
         let srv_async = srv.with(&serde_json::json!({"weight_stream": "async", "ple_rows": "disk"})).unwrap();
         assert_eq!(srv_async.weight_stream, Some(WeightStreamMode::Async));
@@ -939,7 +939,7 @@ mod tests {
     #[test]
     fn calibrate_parses_dense_streaming_flags() {
         let cli = Cli::try_parse_from([
-            "rustingstrata", "calibrate", "--model", "m.gguf",
+            "strata-pascal", "calibrate", "--model", "m.gguf",
             "--dense-stream", "--weight-stream", "async", "--resident-layers-values", "0,6,12",
         ]).unwrap();
         let Some(Cmd::Calibrate { dense_stream, resident_layers_values, setup, .. }) = cli.cmd else {
@@ -951,7 +951,7 @@ mod tests {
         assert_eq!(setup.weight_stream, Some(WeightStreamMode::Async));
 
         let cli2 = Cli::try_parse_from([
-            "rustingstrata", "calibrate", "--model", "m.gguf", "--resident-layers", "12",
+            "strata-pascal", "calibrate", "--model", "m.gguf", "--resident-layers", "12",
         ]).unwrap();
         let Some(Cmd::Calibrate { dense_stream, resident_layers_values, setup, .. }) = cli2.cmd else {
             panic!("expected calibrate");
@@ -1060,7 +1060,7 @@ mod tests {
     #[test]
     fn serve_calib_settings_forwards_dense_stream_options() {
         let Cli { cmd: Some(Cmd::Serve { engine, .. }), .. } = Cli::try_parse_from([
-            "rustingstrata", "serve", "--gpu", "--ctx", "256", "--resident-layers", "12", "--weight-stream", "async",
+            "strata-pascal", "serve", "--gpu", "--ctx", "256", "--resident-layers", "12", "--weight-stream", "async",
         ]).unwrap() else { panic!("expected serve") };
         let s = serve_calib_settings(Path::new("m.gguf"), &engine, &[256]);
         assert!(s.dense_stream_active());

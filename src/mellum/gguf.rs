@@ -38,7 +38,7 @@ fn make_mellum_tiny(path: &Path) {
     put("mellum.expert_weights_norm", 7, &[1]);
 
     // Minimal 256-token byte-level GPT-2 / mellum2 tokenizer so exported Mellum-Tiny GGUFs
-    // can be loaded directly by `rustingstrata` CLI commands and `llama.cpp`.
+    // can be loaded directly by `strata-pascal` CLI commands and `llama.cpp`.
     for (key, value) in [("tokenizer.ggml.model", "gpt2"), ("tokenizer.ggml.pre", "mellum2")] {
         let mut bytes = vec![];
         push_gguf_str(&mut bytes, value);

@@ -489,7 +489,7 @@ fn malformed_metadata_must_not_panic() {
 
     let mut failures = Vec::new();
     for (label, bytes) in fixtures {
-        let path = std::env::temp_dir().join(format!("rustingstrata-{}-{label}.gguf", std::process::id()));
+        let path = std::env::temp_dir().join(format!("strata-pascal-{}-{label}.gguf", std::process::id()));
         std::fs::write(&path, bytes).unwrap();
         let outcome = std::panic::catch_unwind(|| Gguf::open(&path));
         std::fs::remove_file(&path).ok();

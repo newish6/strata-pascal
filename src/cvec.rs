@@ -492,7 +492,7 @@ mod tests {
         fn new(tag: &str, ext: &str) -> Self {
             static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            Self(std::env::temp_dir().join(format!("rusting_strata_{tag}_{}_{n}.{ext}", std::process::id())))
+            Self(std::env::temp_dir().join(format!("strata_pascal_{tag}_{}_{n}.{ext}", std::process::id())))
         }
     }
     impl Drop for TempFile {

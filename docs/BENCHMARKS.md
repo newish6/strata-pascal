@@ -1,8 +1,8 @@
 # Benchmarks
 
-For commands you can run on your own model, see [Compare RustingStrata with llama.cpp](COMPARE.md).
+For commands you can run on your own model, see [Compare Strata-Pascal with llama.cpp](COMPARE.md).
 
-Every model RustingStrata runs, measured against llama.cpp. Some are also measured against other engines. Raw logs and
+Every model Strata-Pascal runs, measured against llama.cpp. Some are also measured against other engines. Raw logs and
 older runs are in the [benchmark history](README.md#benchmark-history). See [how to compare engines](COMPARING.md) for a reproducible setup.
 
 Rules for every entry:
@@ -20,7 +20,7 @@ token. Decode is the other 127 tokens over the rest. Each server first answers o
 
 ## Summary
 
-| Model (file) | Decode, RustingStrata | Decode, llama.cpp | Other engine | Entry |
+| Model (file) | Decode, Strata-Pascal | Decode, llama.cpp | Other engine | Entry |
 |---|---|---|---|---|
 | Qwen3.6-35B-A3B UD-Q5_K_M, 4241-token prompt | 80.5 tok/s (75.1-82.0) | 64.4 (58.8-66.0) | - | [below](#qwen36-35b-a3b-ud-q5_k_m) |
 | Qwen3.6-35B-A3B UD-Q2_K_XL | 118.2 tok/s (113.4 after 4K) | 68.4 (66.5) | - | [below](#qwen36-35b-a3b-ud-q2_k_xl) |
@@ -39,12 +39,12 @@ token. Decode is the other 127 tokens over the rest. Each server first answers o
 ## Qwen3.6-35B-A3B UD-Q5_K_M
 
 - File: `Qwen3.6-35B-A3B-UD-Q5_K_M.gguf`, 25.2 GiB. It does not fit in VRAM: a third of the experts are on the GPU.
-- RustingStrata: commit 5a27ed1 (1.2.5).
+- Strata-Pascal: commit 5a27ed1 (1.2.5).
 - llama.cpp: build 12191, with the best decode flags of a 9-config sweep over `-ncmoe`, `--moe-cache-mib` and
   `--moe-cache-cpu-share`.
 
 ```bash
-rustingstrata serve --gpu --ctx 8192 --mtp 0
+strata-pascal serve --gpu --ctx 8192 --mtp 0
 llama-server -cmoe --moe-cache-mib 7500 -ngl 99 -fa on -t 6 -ub 2048 -b 2048
 ```
 
@@ -61,7 +61,7 @@ Caveats:
 
 - Both engines climb for the first runs after a load. Over all 16 runs decode is 78.8 (63.6-82.0) against 60.3
   (31.3-66.0).
-- The replies were 128 tokens (RustingStrata) and 125 (llama.cpp, ended by itself).
+- The replies were 128 tokens (Strata-Pascal) and 125 (llama.cpp, ended by itself).
 - About 20 GiB of RAM was free for the 25.2 GiB file, so neither engine had the whole file in the page cache.
 - Perplexity against llama.cpp was not run on this file. For UD-Q3_K_M it is
   [below](#quality-vs-llamacpp-qwen36-35b-a3b-ud-q3_k_m).
@@ -69,12 +69,12 @@ Caveats:
 ## Qwen3.6-35B-A3B UD-Q2_K_XL
 
 - File: `Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf`, 11.7 GiB. It does not fit in VRAM.
-- RustingStrata: mean of 3 rounds of the command below.
+- Strata-Pascal: mean of 3 rounds of the command below.
 - llama.cpp: build 11876 (2026-10-28), `-ncmoe 12 -ub 2048 -b 2048`, flash attention. `llama-server` timings,
   4047-token prompt plus 128 tokens, 3 runs. Its 4K prefill is about 1550 with the default ubatch.
 
 ```bash
-rustingstrata bench --gpu --mtp 0 --pp 512,4096,32768 --tg 128 --reps 3 --ctx 32896
+strata-pascal bench --gpu --mtp 0 --pp 512,4096,32768 --tg 128 --reps 3 --ctx 32896
 ```
 
 | | CUDA | Vulkan | llama.cpp |
@@ -96,21 +96,21 @@ keeps 116 / 110 tok/s decode (short / after 4K) and 2128 tok/s 4K prefill, ~6 GB
 ## Qwen3.6-35B-A3B UD-Q3_K_M vs PolyStrata
 
 - File: `Qwen3.6-35B-A3B-UD-Q3_K_M.gguf` (Unsloth, MTP layer included), 15.9 GiB. It does not fit in VRAM.
-- Prompt: about 3200 words of repo docs. 6474 tokens in RustingStrata and llama.cpp, 6476 in PolyStrata.
+- Prompt: about 3200 words of repo docs. 6474 tokens in Strata-Pascal and llama.cpp, 6476 in PolyStrata.
 - Request: chat template with thinking off, greedy, 128 generated tokens. One script sends it to each engine's
   OpenAI-compatible server.
 - Prefill is the first request (cold). Decode is the mean of runs 2-4 on the warm server.
 
 ```bash
-# RustingStrata. The MTP row uses --mtp 1.
-rustingstrata serve --gpu --ctx 8192 --mtp 0
+# Strata-Pascal. The MTP row uses --mtp 1.
+strata-pascal serve --gpu --ctx 8192 --mtp 0
 # PolyStrata with its Q3_K_M config (--tail-skip 6, expert profile)
 serve/server.py --engine strata
 # llama.cpp b12191. The MTP row adds --spec-type draft-mtp.
 llama-server -ngl 99 -fa on -ub 2048 -b 2048 -c 8192
 ```
 
-| | RustingStrata | PolyStrata | llama.cpp |
+| | Strata-Pascal | PolyStrata | llama.cpp |
 |---|---|---|---|
 | Prefill | 2088 tok/s | 1780 tok/s | 1408-1742 tok/s (depends on `-ncmoe`) |
 | Decode, no MTP | 83.0 tok/s | 79.2 tok/s (`--no-draft --lookup 0 --window 1`) | 67.5 tok/s (`-ncmoe 36 --moe-cache-mib 5000`); 50.4 with `-ncmoe 22`, no cache |
@@ -125,7 +125,7 @@ Caveats:
 - After the first request each engine serves the prompt from its prompt cache. Only the first request is a prefill
   number.
 - PolyStrata's token count is 2 higher (different tokenizer files).
-- With MTP, PolyStrata is ahead of RustingStrata here (113.3 against 108.0). It was not checked why.
+- With MTP, PolyStrata is ahead of Strata-Pascal here (113.3 against 108.0). It was not checked why.
 - PolyStrata's engine for this model is built on llama.cpp's CUDA kernels. What else differs was not checked.
 
 ## Qwen4-35B-A3B UD-Q5_K_M
@@ -134,19 +134,19 @@ Caveats:
   fit in VRAM.
 - Machine: the reference machine, measured 2026-12-04 (RTX 3060 12 GB, Ryzen 5 7600X at 6 threads capped at 4.5 GHz,
   30 GB RAM, NVMe).
-- RustingStrata: this release.
+- Strata-Pascal: this release.
 - llama.cpp: 1579b02 (b12977), CUDA build. `--n-cpu-moe` and `-ub` were swept per row and the best taken: pp512
   `-ncmoe 28 -ub 2048 -b 2048`, pp8k and pp32k `-ncmoe 30 -ub 2048`, decode `-ncmoe 26` at 512 and `-ncmoe 28` at 8k
   and 32k.
 
 ```bash
-rustingstrata bench --model <file> --gpu --pp 512,8192,32768 --tg 128 --reps 2 --ctx 33024
+strata-pascal bench --model <file> --gpu --pp 512,8192,32768 --tg 128 --reps 2 --ctx 33024
 llama-bench -fa 1 -t 6 -r 2
 ```
 
 No drafts on either side in this table. tok/s:
 
-| Context | Prefill, RustingStrata | Prefill, llama.cpp | Decode, RustingStrata | Decode, llama.cpp |
+| Context | Prefill, Strata-Pascal | Prefill, llama.cpp | Decode, Strata-Pascal | Decode, llama.cpp |
 |---|---|---|---|---|
 | 512 | 554-581 | 463 (±12.6) | 69.0 | 43.6 |
 | 8192 | 1533 | 1082 | 67.5 | 43.9 |
@@ -158,16 +158,16 @@ llama.cpp's Vulkan build is not measured yet.
 As servers, one streamed request:
 
 ```bash
-rustingstrata serve --gpu --ctx 16384
+strata-pascal serve --gpu --ctx 16384
 llama-server -ngl 99 --n-cpu-moe 28 -fa on -t 6 -c 16384
 ```
 
 Time to first token: 1190 vs 1367 ms for a 489-token prompt, 4956 vs 8629 ms for a 6648-token prompt.
 
-Several clients at once (RustingStrata `--parallel 4`, llama.cpp `-np 4 -ub 512`, same 400-word prompts, 128 reply
+Several clients at once (Strata-Pascal `--parallel 4`, llama.cpp `-np 4 -ub 512`, same 400-word prompts, 128 reply
 tokens):
 
-| Clients | TTFT, RustingStrata | TTFT, llama.cpp | Total decode, RustingStrata | Total decode, llama.cpp |
+| Clients | TTFT, Strata-Pascal | TTFT, llama.cpp | Total decode, Strata-Pascal | Total decode, llama.cpp |
 |---|---|---|---|---|
 | 2 | 1.85 s | 2.57 s | 65.6 | 42.0 |
 | 3 | 2.70 s | 3.21 s | 70.2 | 53.1 |
@@ -176,13 +176,13 @@ tokens):
 With MTP drafts, one client, warm server (3 warm-up requests, then the median of 4), 400-word prompt, 256 reply
 tokens, decode tok/s:
 
-- RustingStrata `serve --gpu --mtp 0/1/2`: 57.2 / 61.1 / 37.1.
+- Strata-Pascal `serve --gpu --mtp 0/1/2`: 57.2 / 61.1 / 37.1.
 - llama.cpp `llama-server -ngl 99 --n-cpu-moe 28 -fa on -t 6 -ub 512 -np 1 -c 16384`: no draft 28.9. With
   `--spec-type draft-mtp --spec-draft-n-max 1/2/3`: 44.7 / 39.9 / 30.0 (acceptance about 0.28 at 3).
 - Best against best: 61.1 vs 44.7. Time to first token 1212 vs 1311 ms.
-- RustingStrata gains only 7% from one draft, and two drafts are slower than none.
+- Strata-Pascal gains only 7% from one draft, and two drafts are slower than none.
 
-Memory, cold start (`smaps_rollup` plus `fincore` of the GGUF): RustingStrata touches 17.6-18.9 GB of the file and
+Memory, cold start (`smaps_rollup` plus `fincore` of the GGUF): Strata-Pascal touches 17.6-18.9 GB of the file and
 holds 0.5 GB of anonymous memory, llama.cpp 24.6-25.1 GB and 0.9 GB. VRAM 11.5 vs 10.4 GB (11.3 with MTP).
 
 Caveats:
@@ -208,34 +208,34 @@ Caveats:
   best decode in a small sweep (`-ncmoe` 32-48, MoE cache 1500-4000 MiB).
 
 ```bash
-rustingstrata serve --gpu --ctx 4096 --mtp 0
+strata-pascal serve --gpu --ctx 4096 --mtp 0
 ```
 
 | Engine | Decode, no speculative | Cold prefill | Speculative/MTP |
 |---|---:|---:|---|
-| RustingStrata 1.2.1 | 33.0 tok/s (29.3-35.8) | 109.3 tok/s (99.9-118.8) | not available |
+| Strata-Pascal 1.2.1 | 33.0 tok/s (29.3-35.8) | 109.3 tok/s (99.9-118.8) | not available |
 | llama.cpp b12191 | 25.6 tok/s (23.2-26.9) | 30.9 tok/s (29.2-32.6) | not available |
 
 Neither engine can draft on this file:
 
-- RustingStrata prints `--mtp 1: not supported for this model (hyper-connections): decoding without drafts`.
+- Strata-Pascal prints `--mtp 1: not supported for this model (hyper-connections): decoding without drafts`.
 - llama.cpp b12191 starts with `--spec-type draft-mtp` but fails with
   `context type MTP requested but model doesn't contain MTP layers`.
 
 ### Quality vs llama.cpp (Qwen3.8-Flash-Next IQ2_XS)
 
-Same GGUF, 36 WikiText-2 raw test chunks of 512 tokens (9,180 scored), MTP disabled. RustingStrata wrote the KLD base:
+Same GGUF, 36 WikiText-2 raw test chunks of 512 tokens (9,180 scored), MTP disabled. Strata-Pascal wrote the KLD base:
 
 ```bash
-rustingstrata perplexity --model M1 --file CORPUS --ctx-len 512 --chunks 36 --gpu --mtp 0 --kld-base rusting.bin
+strata-pascal perplexity --model M1 --file CORPUS --ctx-len 512 --chunks 36 --gpu --mtp 0 --kld-base rusting.bin
 llama-perplexity -m M1 -f CORPUS -c 512 --chunks 36 --kl-divergence --kl-divergence-base rusting.bin \
   --cpu-moe --moe-cache-mib 4000 -ngl 99 -fa on -b 512 -ub 512
 ```
 
 | Metric | Result |
 |---|---:|
-| PPL RustingStrata / llama.cpp | 2.9212 / 2.9156 |
-| PPL ratio (llama.cpp / RustingStrata, per chunk) | 0.9987 +- 0.0019 |
+| PPL Strata-Pascal / llama.cpp | 2.9212 / 2.9156 |
+| PPL ratio (llama.cpp / Strata-Pascal, per chunk) | 0.9987 +- 0.0019 |
 | Mean KLD (median) | 0.0098 (0.0016) |
 | Same top token | 96.78 +- 0.18% |
 | RMS Δp | 3.60 +- 0.09% |
@@ -249,25 +249,25 @@ llama-perplexity -m M1 -f CORPUS -c 512 --chunks 36 --kl-divergence --kl-diverge
 - Strata 0.2.24 (engine 0.1.72, source commit `03bb4f4`), built from source for sm_75 by its own
   `setup.sh --build --gguf-dir`. Run with `--mtp off --low-ram off --context 8192`.
 - Strata's drafting was off (`--spec 2 --suffix-draft 0 --lookup-max-t 0`). Its log shows 0 of 0 drafts accepted.
-- RustingStrata: `serve --gpu --ctx 8192 --mtp 0`, at the commit and with the settings named in each row.
+- Strata-Pascal: `serve --gpu --ctx 8192 --mtp 0`, at the commit and with the settings named in each row.
 - Prompt: 1,801 tokens (README text plus one instruction). A unique prefix makes every request a cold prefill.
 - Request: one script for both servers. Chat template with thinking off, greedy, 128 generated tokens, streaming.
 - Runs: one warm-up request, then 6 to 8 measured requests per server start. Decode and prefill are the last 3.
 
 | Configuration | Resident experts | Decode | Prefill |
 |---|---:|---:|---:|
-| RustingStrata `d235116` (baseline) | — | ~35.5 tok/s | ~440 tok/s |
-| RustingStrata `4dd70c8`, default settings | — | ~38.5 tok/s | ~450 tok/s |
-| RustingStrata `4dd70c8`, `STRATA_ARENA=1 STRATA_PIN=1 STRATA_PREFILL_CPU=1` | 1,073 | 42.56 tok/s (42.5-42.6) | 469.5 tok/s (466-472) |
-| RustingStrata `155f6bc`, same + `STRATA_STAGE_GROUPS=6` | — | 41.5-41.7 tok/s | 470-473 tok/s (server's own count ~495) |
-| RustingStrata `f79d72c`, `STRATA_ARENA=1 STRATA_PIN=1 STRATA_PREFILL_CPU=1` | 929 | 41.53 tok/s (41.3-41.7) | **646.4 tok/s** (642.6-651.1; server's own count 649-658) |
-| RustingStrata `f79d72c`, same + `--vram-margin 272` | 1,219 | **43.07 tok/s** (43.0-43.1) | **645.7 tok/s** (642.5-647.3) |
+| Strata-Pascal `d235116` (baseline) | — | ~35.5 tok/s | ~440 tok/s |
+| Strata-Pascal `4dd70c8`, default settings | — | ~38.5 tok/s | ~450 tok/s |
+| Strata-Pascal `4dd70c8`, `STRATA_ARENA=1 STRATA_PIN=1 STRATA_PREFILL_CPU=1` | 1,073 | 42.56 tok/s (42.5-42.6) | 469.5 tok/s (466-472) |
+| Strata-Pascal `155f6bc`, same + `STRATA_STAGE_GROUPS=6` | — | 41.5-41.7 tok/s | 470-473 tok/s (server's own count ~495) |
+| Strata-Pascal `f79d72c`, `STRATA_ARENA=1 STRATA_PIN=1 STRATA_PREFILL_CPU=1` | 929 | 41.53 tok/s (41.3-41.7) | **646.4 tok/s** (642.6-651.1; server's own count 649-658) |
+| Strata-Pascal `f79d72c`, same + `--vram-margin 272` | 1,219 | **43.07 tok/s** (43.0-43.1) | **645.7 tok/s** (642.5-647.3) |
 | Strata 0.2.24 | ~40% hit rate | 43.1-43.3 tok/s | 536-549 tok/s |
 
 The rows name the settings of the measured commits. On the current build the tuned configuration is:
 
 ```bash
-rustingstrata serve --model MODEL.gguf --gpu --ctx 8192 --mtp 0 --arena --pin --prefill-cpu
+strata-pascal serve --model MODEL.gguf --gpu --ctx 8192 --mtp 0 --arena --pin --prefill-cpu
 ```
 
 `--arena`, `--pin`, `--prefill-cpu`, `--cpu-frac`, `--no-fused` and `--host-share` are described in
@@ -278,7 +278,7 @@ CLI `bench` on the same machine and model, warm page cache, same starting expert
 directly comparable to the server rows above.
 
 ```bash
-rustingstrata bench --gpu --backend cuda --ctx 8192 --mtp 0 --chunk 2048 --pp 1801 --tg 128 --prompt-file README.md
+strata-pascal bench --gpu --backend cuda --ctx 8192 --mtp 0 --chunk 2048 --pp 1801 --tg 128 --prompt-file README.md
 ```
 
 | Comparison | Resident experts | Decode | Prefill |
@@ -301,9 +301,9 @@ Caveats:
 - Resident expert counts differ across the server rows, so their decode does not isolate code changes at one cache
   size. The 960-expert CLI A/B isolates `f79d72c`.
 - The opt-in rows need ~45 GB of RAM for the arena and pin threads. They were measured on this machine only.
-- Strata keeps its own expert arena in RAM. RustingStrata's default reads the mapped file.
-- Before each non-arena RustingStrata run the page cache held all of shard 1. An arena run drops it.
-- Prompt token counts differ by 2 (1,803 for Strata, 1,801 for RustingStrata; different tokenizer files).
+- Strata keeps its own expert arena in RAM. Strata-Pascal's default reads the mapped file.
+- Before each non-arena Strata-Pascal run the page cache held all of shard 1. An arena run drops it.
+- Prompt token counts differ by 2 (1,803 for Strata, 1,801 for Strata-Pascal; different tokenizer files).
 - Prefill gains depend on the workload. A shorter 1,217-token prompt with a fixed 10% CPU share prefilled slower on
   `f79d72c` (251 vs 366 tok/s in one run each).
 - llama.cpp was not run on this machine.
@@ -313,7 +313,7 @@ Caveats:
 - File: four shards, 119 GB. The machine had 30 GB RAM, so experts stream from SSD through the page cache.
 - Machine: the reference machine, measured 2026-11-13.
 - llama.cpp b12119: `-ngl 99 --cpu-moe -c 2048`.
-- Request: `/v1/chat/completions` with streaming, 64 greedy tokens. Order: llama.cpp, RustingStrata, RustingStrata,
+- Request: `/v1/chat/completions` with streaming, 64 greedy tokens. Order: llama.cpp, Strata-Pascal, Strata-Pascal,
   llama.cpp.
 - Short prompt: "Explain in two sentences why the sky is blue." (23 tokens after the chat template). Long prompt:
   `tools/prompts/bench-natural.txt` (429 tokens).
@@ -321,10 +321,10 @@ Caveats:
   session, because llama.cpp's repeat hits its prompt cache.
 
 ```bash
-STRATA_GLM_CTX=2048 rustingstrata serve --gpu
+STRATA_GLM_CTX=2048 strata-pascal serve --gpu
 ```
 
-| | RustingStrata | llama.cpp |
+| | Strata-Pascal | llama.cpp |
 |---|---|---|
 | Decode, short prompt | 1.57 tok/s (1.48-1.70) | 0.57 (0.53-0.61) |
 | Decode, 429-token prompt | 1.35 tok/s (1.23-1.46) | 0.62 (0.56-0.67) |
@@ -333,12 +333,12 @@ STRATA_GLM_CTX=2048 rustingstrata serve --gpu
 | Load until ready | 5 s | 66-73 s |
 
 Quality vs llama.cpp, same GGUF and prompts, teacher-forced. llama.cpp b12119's own greedy tokens (32 per prompt on
-the three `tools/glm_ref/p{1,2,3}` prompts) go through RustingStrata's GPU forward. The top-5 distributions are
+the three `tools/glm_ref/p{1,2,3}` prompts) go through Strata-Pascal's GPU forward. The top-5 distributions are
 compared at every step with the `completion_probabilities` in `tools/glm_ref/p{1,2,3}_llama.json`.
 
 ```bash
 # STRATA_GLM_PRELOAD=0 was also set, to keep memory pressure down
-STRATA_GLM_FORCE=<ids> STRATA_GLM_TOP5=1 rustingstrata generate -n 32
+STRATA_GLM_FORCE=<ids> STRATA_GLM_TOP5=1 strata-pascal generate -n 32
 ```
 
 | Metric | Result |
@@ -351,7 +351,7 @@ Caveats:
 
 - Everything moves with the page cache, because the model is four times the size of RAM.
 - llama.cpp's repeated-prompt TTFT (8-14 s on the long prompt) is its prompt cache, not prefill.
-- One repeated 429-token RustingStrata request was OOM-killed under memory pressure. It is excluded.
+- One repeated 429-token Strata-Pascal request was OOM-killed under memory pressure. It is excluded.
 
 Previous paired run (2026-11-10, same machine, file and build): 1.25-1.40 tok/s against 0.47-0.56 on the short prompt,
 1.25-1.33 against 0.53 on a 550-token prompt, first token after 17-19 s against 40-41 s, a 550-token first token after
@@ -359,16 +359,16 @@ Previous paired run (2026-11-10, same machine, file and build): 1.25-1.40 tok/s 
 
 ## DeepSeek-V4.1-Flash IQ2_XXS (249 GB)
 
-| | RustingStrata | llama.cpp b12116 (`--cpu-moe`) |
+| | Strata-Pascal | llama.cpp b12116 (`--cpu-moe`) |
 |---|---|---|
 | Decode | 2-3.6 tok/s | 0.3-1.5 tok/s |
 | Prefill | ~2 tok/s short, ~0.5 tok/s at 1400 tokens | 0.5-0.9 tok/s |
 | Top-1 agreement (teacher-forced) | 189/192 short, 21/23 on 1425 tokens | - |
 
-Not measured side by side: the llama.cpp numbers are its first cold runs, the RustingStrata numbers are later runs.
+Not measured side by side: the llama.cpp numbers are its first cold runs, the Strata-Pascal numbers are later runs.
 The model files were deleted afterwards, so this entry cannot be repeated until they are downloaded again.
 
-On data-center cards (not this machine, RustingStrata only), with the experts in the page cache:
+On data-center cards (not this machine, Strata-Pascal only), with the experts in the page cache:
 
 - End-to-end decode is 4.5-4.6 tok/s at the default 9 GB VRAM expert budget on an A100 80 GB and an H100 NVL.
 - At 60 GB it is 6.6 (A100) and 8.9 (H100 NVL) tok/s.
@@ -383,14 +383,14 @@ On data-center cards (not this machine, RustingStrata only), with the experts in
 - Request: chat template, temperature 0, `enable_thinking: false`, 200 output tokens. The same OpenAI-compatible
   streaming request for both engines.
 - Runs: one 4K request thrown away, then three measured.
-- RustingStrata: default placement. The 64.6 warm run used the 1.2.1 build, which has the same placement code as 1.2.2.
+- Strata-Pascal: default placement. The 64.6 warm run used the 1.2.1 build, which has the same placement code as 1.2.2.
 - llama.cpp b12191 (commit `e95426f16`): `-ngl 99 -ncmoe 36 -fa on -t 6 -b 2048 -ub 2048 -c 8192`.
 
 ```bash
-rustingstrata serve --model M --gpu --ctx 8192
+strata-pascal serve --model M --gpu --ctx 8192
 ```
 
-| | RustingStrata 1.2.2 | llama.cpp b12191 |
+| | Strata-Pascal 1.2.2 | llama.cpp b12191 |
 |---|---:|---:|
 | Decode, warm | 64.6 tok/s (63.8-65.6) | 48.6 (47.5-49.3) |
 | Decode, first 4K request after load | 24.3 tok/s | 47.5 |
@@ -402,12 +402,12 @@ rustingstrata serve --model M --gpu --ctx 8192
 
 Caveats:
 
-- RustingStrata ran before llama.cpp, so llama.cpp had the warmer page cache.
-- The first 4K request depends on the page cache. A second RustingStrata load decoded 55.9 and 58.8 on its first two
+- Strata-Pascal ran before llama.cpp, so llama.cpp had the warmer page cache.
+- The first 4K request depends on the page cache. A second Strata-Pascal load decoded 55.9 and 58.8 on its first two
   measured requests and was still climbing.
 - The prefill row is a new 4106-token prompt with the expert pages cached (llama.cpp mean 0.96k). The first prefill
   after a model load ranged 0.07-1.0k for both. After the first request both use their prompt cache.
-- Decode follows the greedy text. A later RustingStrata run took the "However, they've pasted the same passage..."
+- Decode follows the greedy text. A later Strata-Pascal run took the "However, they've pasted the same passage..."
   route and decoded at 41-46 tok/s (51.2% hit). The 64.6 tok/s row is the fast route.
 - Not measured yet: a same-continuation comparison (teacher forcing) and quality (perplexity/KLD).
 - The file has no MTP/draft head, so neither engine used speculative decoding.
@@ -419,14 +419,14 @@ Corpus: repo docs prose, 36 chunks x 512 tokens (9180 scored), not wikitext.
 
 | Metric | Result |
 |---|---|
-| PPL RustingStrata / llama.cpp | 9.0714 / 9.0587 (ratio 0.9991 +- 0.0013) |
+| PPL Strata-Pascal / llama.cpp | 9.0714 / 9.0587 (ratio 0.9991 +- 0.0013) |
 | Mean KLD (median) | 0.0055 (0.0025) |
 | Same top token | 96.3 +- 0.2% |
 | RMS dp | 1.83% |
 | Correlation of log-PPL | 99.88% |
 
 ```bash
-rustingstrata perplexity --model M --file F --ctx-len 512 --gpu --mtp 0 --kld-base base.bin
+strata-pascal perplexity --model M --file F --ctx-len 512 --gpu --mtp 0 --kld-base base.bin
 llama-perplexity -m M -f F -c 512 --kl-divergence --kl-divergence-base base.bin
 ```
 
@@ -436,32 +436,32 @@ llama.cpp's batch and token-by-token modes differ by about 1.7% in top-token agr
 
 - File: `Inkling-2-Mini-IQ4_NL.gguf`, architecture `inkling2_loop`, 26.07 B parameters.
 - Machine: the reference machine (30 GB RAM), measured 2026-11-21, warm page cache, one session.
-- RustingStrata: the command below with `--backend cuda`, with `--backend vulkan` and with `STRATA_DS_GPU=0`. Mean of
+- Strata-Pascal: the command below with `--backend cuda`, with `--backend vulkan` and with `STRATA_DS_GPU=0`. Mean of
   the two runs, the two runs in brackets.
 - llama.cpp c622f62, CUDA build, with `-ngl 18` and with `-ngl 0`. `-ngl 99` runs out of VRAM. 12, 16 and 20 layers
   measured within 3% of 18 at 64 and 512 tokens.
 
 ```bash
-rustingstrata bench --pp 64,512,2048 --tg 64 --reps 2
+strata-pascal bench --pp 64,512,2048 --tg 64 --reps 2
 llama-bench -t 6 -r 2 -p 64,512,2048 -n 64
 ```
 
 | | Prefill 64 tokens | Prefill 512 | Prefill 2048 | Decode (tok/s) |
 |---|---|---|---|---|
-| RustingStrata, CUDA | 120.7 (59.2, 182.2) | 259.2 (254.6, 263.9) | 220.2 (218.7, 221.8) | 34.5 / 31.2 / 31.2 after 64 / 512 / 2048 tokens |
-| RustingStrata, Vulkan (same card) | 82.7 (34.5, 130.9) | 226.9 (226.6, 227.1) | 182.6 (179.0, 186.2) | 27.3 / 27.5 / 24.5 |
-| RustingStrata, CPU only | 47.5 (47.1, 47.9) | 49.8 (49.7, 49.8) | 48.2 (48.2, 48.2) | 11.8 / 11.6 / 10.9 |
+| Strata-Pascal, CUDA | 120.7 (59.2, 182.2) | 259.2 (254.6, 263.9) | 220.2 (218.7, 221.8) | 34.5 / 31.2 / 31.2 after 64 / 512 / 2048 tokens |
+| Strata-Pascal, Vulkan (same card) | 82.7 (34.5, 130.9) | 226.9 (226.6, 227.1) | 182.6 (179.0, 186.2) | 27.3 / 27.5 / 24.5 |
+| Strata-Pascal, CPU only | 47.5 (47.1, 47.9) | 49.8 (49.7, 49.8) | 48.2 (48.2, 48.2) | 11.8 / 11.6 / 10.9 |
 | llama.cpp, CUDA build, `-ngl 18` | 124.7 ± 3.6 | 383.9 ± 7.2 | 322.6 ± 1.0 | 8.7 ± 1.3 |
 | llama.cpp, CUDA build, `-ngl 0` | 122.3 ± 5.0 | 377.5 ± 7.8 | 311.9 ± 4.4 | 10.5 ± 1.2 |
 
 Quality vs llama.cpp, same GGUF, teacher-forced (`tests/inkling2_forward.rs`). llama.cpp c622f62's greedy tokens (CPU
-build, `/completion` at temperature 0) go through RustingStrata's forward and the top token is compared at every step.
+build, `/completion` at temperature 0) go through Strata-Pascal's forward and the top token is compared at every step.
 Short prompt: 24 of 24. Prompt of several hundred tokens: at least 47 of 48 (one near tie). The same on the CPU, CUDA
 and Vulkan paths.
 
 Caveats:
 
-- RustingStrata prefilled at 0.6-0.7 of llama.cpp's speed from 512 tokens on in this run. Its prefill attention moved
+- Strata-Pascal prefilled at 0.6-0.7 of llama.cpp's speed from 512 tokens on in this run. Its prefill attention moved
   to the GPU after it. The
   [server comparison of 2026-11-25](#inkling-2-mini-against-llamacpp-as-servers-05k-to-32k-prompts) has the newer
   numbers.
@@ -480,12 +480,12 @@ Caveats:
 - Machine: the reference machine (RTX 3060 12 GB, 30 GB RAM), measured 2026-11-25 in one session. The two engines ran
   in turn for each file.
 - Method: the server method above, no prompt cache, timed by the client.
-- RustingStrata a3a6968, CUDA, no other flag.
+- Strata-Pascal a3a6968, CUDA, no other flag.
 - llama.cpp 0ce7f213b, CUDA build, with the same `-c` and the flags of its row.
 
 ```bash
-rustingstrata serve --ctx 8192    # 0.5k and 3.8k
-rustingstrata serve --ctx 40960   # 16k and 32k
+strata-pascal serve --ctx 8192    # 0.5k and 3.8k
+strata-pascal serve --ctx 40960   # 16k and 32k
 llama-server --device CUDA0 -np 1 -t 6
 ```
 
@@ -493,12 +493,12 @@ Prefill / decode in tok/s, mean of 3 requests (0.5k, 3.8k) or 2 requests (16k, 3
 
 | File | Engine and flags | 0.5k (566 tokens) | 3.8k (4132) | 16k (16604) | 32k (32675) |
 |---|---|---|---|---|---|
-| UD-IQ2_XXS | RustingStrata | 487.7 / 59.0 | 386.6 / 51.1 | 286.5 / 42.1 | 217.9 / 34.5 |
+| UD-IQ2_XXS | Strata-Pascal | 487.7 / 59.0 | 386.6 / 51.1 | 286.5 / 42.1 | 217.9 / 34.5 |
 | | llama.cpp `-ngl 99` (`-ub 96` at 16k and 32k) | 407.9 / 43.0 | 378.3 / 39.8 | 240.0 / 36.2 | 194.2 / 31.2 |
-| UD-IQ3_XXS | RustingStrata | 440.1 / 52.0 | 344.5 / 44.2 | 252.9 / 35.0 | 190.1 / 28.6 |
+| UD-IQ3_XXS | Strata-Pascal | 440.1 / 52.0 | 344.5 / 44.2 | 252.9 / 35.0 | 190.1 / 28.6 |
 | | llama.cpp `-ngl 99 -ncmoe 6` | 328.6 / 33.5 | 335.9 / 31.6 | | |
 | | llama.cpp `-ngl 99 -ncmoe 8 -ub 64 -b 64` (a later run of the same day) | | | 138.9 / 26.8 | 122.9 / 24.2 |
-| IQ4_NL | RustingStrata | 295.5 / 35.8 | 256.5 / 31.2 | 202.7 / 27.6 | 162.9 / 23.6 |
+| IQ4_NL | Strata-Pascal | 295.5 / 35.8 | 256.5 / 31.2 | 202.7 / 27.6 | 162.9 / 23.6 |
 | | llama.cpp `-ngl 99 -cmoe -ub 16 -b 16 --moe-cache-mib 8192 --moe-cache-cpu-share 0.95` (6144 at 16k and 32k) | 93.7 / 31.1 | 94.7 / 29.6 | 70.6 / 25.9 | 64.4 / 22.3 |
 | | llama.cpp `-ngl 99 -cmoe -ub 256 --moe-cache-mib 1408 --moe-cache-cpu-share 0.95` | 137.9 / 23.0 | 170.5 / 22.8 | | |
 
@@ -509,11 +509,11 @@ Caveats:
 - The llama.cpp flags are the best found by hand for each file and context on this card, not a full search. For IQ4_NL
   one setting is best at decode and another at prefill, so both are in the table.
 - The 16k and 32k prompts are the same text repeated.
-- RustingStrata on UD-IQ3_XXS in the later run, from e14e8ca: 263.6 / 37.8 at 16k and 184.1 / 28.1 at 32k.
+- Strata-Pascal on UD-IQ3_XXS in the later run, from e14e8ca: 263.6 / 37.8 at 16k and 184.1 / 28.1 at 32k.
 - A desktop used 389 MiB of VRAM during the session.
 
 Top token against llama.cpp (same day, same llama.cpp build and files). llama.cpp writes 48 greedy tokens after the
-prompt file sent as raw text (`/completion`). `rustingstrata score` reads the same prompt and those 48 tokens, and its
+prompt file sent as raw text (`/completion`). `strata-pascal score` reads the same prompt and those 48 tokens, and its
 top token is counted at each step. One run a cell.
 
 | File | 540-token prompt | 4106-token prompt |
@@ -530,12 +530,12 @@ probability.
 - File: `Kolibri-1.1-Q4_K_M.gguf`, architecture `kolibri1`. It does not fit in RAM plus VRAM.
 - Machine: the reference machine (RTX 3060 12 GB, 30 GB RAM, NVMe), measured 2026-11-25.
 - Method: the server method above. The request that is not counted has 0.5k tokens.
-- RustingStrata: default flags (9.7 GB of VRAM).
+- Strata-Pascal: default flags (9.7 GB of VRAM).
 - llama.cpp: the Kolibri fork at 5f4d22289, CUDA build, with `-ngl 4` (its best prefill here) and with
   `-ngl 99 -cmoe` (its best decode here).
 
 ```bash
-rustingstrata serve --model <file>
+strata-pascal serve --model <file>
 llama-server -c 40000
 ```
 
@@ -543,29 +543,29 @@ Mean, the range of the runs in brackets, the number of runs after it:
 
 | Prompt | | Prefill (tok/s) | Decode (tok/s) | Runs |
 |---|---|---|---|---|
-| 0.5k (561 tokens) | RustingStrata | 181.0 (156.9-199.6) | 33.4 (32.0-35.8) | 5 |
+| 0.5k (561 tokens) | Strata-Pascal | 181.0 (156.9-199.6) | 33.4 (32.0-35.8) | 5 |
 | | llama.cpp `-ngl 4` | 145.4 (93.8-165.5) | 15.5 (14.6-16.8) | 5 |
 | | llama.cpp `-ngl 99 -cmoe` | 98.5 (10.7-173.7) | 27.0 (9.7-34.8) | 5 |
-| 3.8k (3860) | RustingStrata | 148.7 (141.9-152.9) | 23.0 (22.4-23.4) | 3 |
+| 3.8k (3860) | Strata-Pascal | 148.7 (141.9-152.9) | 23.0 (22.4-23.4) | 3 |
 | | llama.cpp `-ngl 4` | 41.3 | 5.9 | 1 |
 | | llama.cpp `-ngl 99 -cmoe` | 27.9 | 10.6 | 1 |
-| 16k (16163) | RustingStrata | 139.1 (130.8-147.4) | 21.0 (20.9-21.1) | 2 |
+| 16k (16163) | Strata-Pascal | 139.1 (130.8-147.4) | 21.0 (20.9-21.1) | 2 |
 | | llama.cpp `-ngl 4` | 48.4 | 3.8 | 1 |
 | | llama.cpp `-ngl 99 -cmoe` | 30.0 | 8.7 | 1 |
-| 32k (31443) | RustingStrata | 158.8 (146.8-170.9) | 21.1 (20.1-22.0) | 2 |
+| 32k (31443) | Strata-Pascal | 158.8 (146.8-170.9) | 21.1 (20.1-22.0) | 2 |
 | | llama.cpp `-ngl 4` | 34.0 | 3.3 | 1 |
 | | llama.cpp `-ngl 99 -cmoe` | 32.9 | 9.3 | 1 |
 
 Quality vs llama.cpp, same GGUF, teacher-forced. The fork's greedy tokens (`-ngl 4`, 48 tokens) go through
-`rustingstrata score` and the top token is compared at every step: 45, 46, 44 and 46 of 48 after prompts of 2k, 3.8k,
+`strata-pascal score` and the top token is compared at every step: 45, 46, 44 and 46 of 48 after prompts of 2k, 3.8k,
 16k and 32k tokens. The fork against itself (CPU against GPU layers, or `-ngl 2` against `-ngl 4`) gives 45, 45, 40
 and 44 of 48. Every miss is at a step where the reference's two best tokens are close.
 
 Caveats:
 
 - The llama.cpp rows at 3.8k and above are one run each.
-- The llama.cpp runs were made before the last RustingStrata prefill change, in the same night, not interleaved. The
-  0.5k RustingStrata row before that change, run between the two llama.cpp rows, was 132.4 (110.0-148.0) / 33.2.
+- The llama.cpp runs were made before the last Strata-Pascal prefill change, in the same night, not interleaved. The
+  0.5k Strata-Pascal row before that change, run between the two llama.cpp rows, was 132.4 (110.0-148.0) / 33.2.
 - The low ends of the llama.cpp ranges at 0.5k are its first runs, with the experts not yet in the page cache. Its
   later runs reach 148-166 (`-ngl 4`) and 129-174 (`-cmoe`) tok/s of prefill.
 - llama.cpp counts 564 tokens for the 0.5k prompt.
@@ -599,8 +599,8 @@ VRAM are copied. Same request and method, `serve --backend vulkan` then `serve -
 - llama.cpp: the GigaChat 4 branch at 0541e50e2, CUDA build (8.6 GB of VRAM).
 
 ```bash
-# RustingStrata, then the same with --mtp 1
-rustingstrata serve --model <file> --gpu --ctx 8192
+# Strata-Pascal, then the same with --mtp 1
+strata-pascal serve --model <file> --gpu --ctx 8192
 llama-server -ngl 99 --n-cpu-moe 24 -c 8192
 ```
 
@@ -608,15 +608,15 @@ Mean, the range of the runs in brackets:
 
 | Prompt | | Prefill (tok/s) | Decode (tok/s) | Runs |
 |---|---|---|---|---|
-| 0.7k (697-765 tokens) | RustingStrata | 259.3 (233.5-317.7) | 32.3 (24.0-40.2) | 4 |
-| 0.7k (545-720) | RustingStrata `--mtp 1` | 241.0 (190.3-279.5) | 33.3 (28.9-39.7) | 4 |
+| 0.7k (697-765 tokens) | Strata-Pascal | 259.3 (233.5-317.7) | 32.3 (24.0-40.2) | 4 |
+| 0.7k (545-720) | Strata-Pascal `--mtp 1` | 241.0 (190.3-279.5) | 33.3 (28.9-39.7) | 4 |
 | 0.7k (573-715) | llama.cpp `--n-cpu-moe 24` | 281.5 (244.7-303.5) | 37.2 (29.9-39.8) | 4 |
-| 3.5k (3440-3896) | RustingStrata | 301.6 (297.5-307.0) | 31.8 (29.2-33.3) | 3 |
-| 3.5k (3476-3872) | RustingStrata `--mtp 1` | 279.3 (277.2-280.4) | 30.3 (26.1-37.9) | 3 |
+| 3.5k (3440-3896) | Strata-Pascal | 301.6 (297.5-307.0) | 31.8 (29.2-33.3) | 3 |
+| 3.5k (3476-3872) | Strata-Pascal `--mtp 1` | 279.3 (277.2-280.4) | 30.3 (26.1-37.9) | 3 |
 | 3.5k (3586-4448) | llama.cpp `--n-cpu-moe 24` | 430.5 (387.4-455.5) | 39.9 (39.6-40.3) | 3 |
 
 - llama.cpp is faster on this file: by about 9% in prefill and 15% in decode at 0.7k, and by 43% and 25% at 3.5k.
-- RustingStrata's decode rises over the first requests while the expert placement adapts (24.0, 30.7, 34.3, 40.2 at
+- Strata-Pascal's decode rises over the first requests while the expert placement adapts (24.0, 30.7, 34.3, 40.2 at
   0.7k).
 - With `--mtp 1` decode is within the run-to-run spread of the run without drafts.
 
@@ -625,7 +625,7 @@ Quality vs llama.cpp is in [MODELS.md](MODELS.md#gigachat-4-37b-a4b-q4_k_m-23-gb
 
 Caveats:
 
-- One session, the engines in turn (RustingStrata, RustingStrata `--mtp 1`, llama.cpp), not interleaved.
+- One session, the engines in turn (Strata-Pascal, Strata-Pascal `--mtp 1`, llama.cpp), not interleaved.
 - Other programs held about 11 GB of RAM, so the page cache did not keep the whole file. The first runs read experts
   from the drive.
 - CUDA only.
@@ -633,7 +633,7 @@ Caveats:
 Prefill before and after the commit that streams a chunk's missed experts (2026-12-01, same machine):
 
 ```bash
-rustingstrata bench --model <file> --gpu --pp 512,3584 --tg 32 --reps 2
+strata-pascal bench --model <file> --gpu --pp 512,3584 --tg 32 --reps 2
 ```
 
 | | pp512 (tok/s) | pp3584 (tok/s) | pp3584 with `STRATA_DS_CPU_SHARE=0` |
@@ -658,8 +658,8 @@ rustingstrata bench --model <file> --gpu --pp 512,3584 --tg 32 --reps 2
 - llama.cpp: the GigaChat 4 branch at 0541e50e2, CUDA build. It has Q2_0, not PTQ1_0.
 
 ```bash
-# RustingStrata, also with --backend vulkan. Decode runs after the prompt.
-rustingstrata bench --model <file> --gpu --backend cuda --pp 512,4096 --tg 64 --reps 2
+# Strata-Pascal, also with --backend vulkan. Decode runs after the prompt.
+strata-pascal bench --model <file> --gpu --backend cuda --pp 512,4096 --tg 64 --reps 2
 # llama.cpp. Decode runs at an empty context.
 llama-bench -ngl 99 -fa 1 -p 512,4096 -n 64
 ```
@@ -668,18 +668,18 @@ Mean of the runs, the range in brackets where it is wide:
 
 | Model, file | Engine | pp512 (tok/s) | pp4096 (tok/s) | Decode (tok/s), after 512 / 4096 |
 |---|---|---|---|---|
-| 2B PTQ1_0 | RustingStrata CUDA | 3757.5 (2884.3-4630.6) | 4773.2 | 174.5 / 168.6 |
-| 2B PTQ1_0 | RustingStrata Vulkan | 4246.1 | 4583.3 | 132.2 / 127.6 |
-| 2B Q2_0 | RustingStrata CUDA | 4899.3 | 5048.1 | 285.8 / 272.8 |
-| 2B Q2_0 | RustingStrata Vulkan | 2997.4 (1208.2-4786.5) | 4963.2 | 281.7 / 269.7 |
+| 2B PTQ1_0 | Strata-Pascal CUDA | 3757.5 (2884.3-4630.6) | 4773.2 | 174.5 / 168.6 |
+| 2B PTQ1_0 | Strata-Pascal Vulkan | 4246.1 | 4583.3 | 132.2 / 127.6 |
+| 2B Q2_0 | Strata-Pascal CUDA | 4899.3 | 5048.1 | 285.8 / 272.8 |
+| 2B Q2_0 | Strata-Pascal Vulkan | 2997.4 (1208.2-4786.5) | 4963.2 | 281.7 / 269.7 |
 | 2B Q2_0 | llama.cpp CUDA | 7089 | 7207 | 288.8 (empty context) |
-| 9B PTQ1_0 | RustingStrata CUDA | 1126.7 | 1141.8 | 46.1 / 46.0 |
-| 9B PTQ1_0 | RustingStrata Vulkan | 1032.7 | 1083.5 | 33.8 / 33.2 |
-| 9B Q2_0 | RustingStrata CUDA | 1220.3 | 1263.4 | 77.3 / 74.6 |
-| 9B Q2_0 | RustingStrata Vulkan | 1150.9 | 1097.5 (1006.9-1188.1) | 75.5 / 63.4 |
+| 9B PTQ1_0 | Strata-Pascal CUDA | 1126.7 | 1141.8 | 46.1 / 46.0 |
+| 9B PTQ1_0 | Strata-Pascal Vulkan | 1032.7 | 1083.5 | 33.8 / 33.2 |
+| 9B Q2_0 | Strata-Pascal CUDA | 1220.3 | 1263.4 | 77.3 / 74.6 |
+| 9B Q2_0 | Strata-Pascal Vulkan | 1150.9 | 1097.5 (1006.9-1188.1) | 75.5 / 63.4 |
 | 9B Q2_0 | llama.cpp CUDA | 2001 | 1975 | 98.0 (empty context) |
 
-- llama.cpp cannot run PTQ1_0, so on these files RustingStrata is the only one of the two.
+- llama.cpp cannot run PTQ1_0, so on these files Strata-Pascal is the only one of the two.
 - On Q2_0, llama.cpp prefills 1.4 to 1.6 times faster and decodes the 9B 1.27 times faster. The 2B decodes at the
   same speed.
 - PTQ1_0 is 22% smaller than Q2_0 but decodes slower here.
@@ -692,8 +692,8 @@ Caveats: two runs a cell. The first run of a cell includes warm-up, which gives 
 ## Not yet measured
 
 - Qwen3-Next against llama.cpp in one table.
-- NemoChonk Nano (IQ2_M, Q4_K_M, MXFP4) against llama.cpp: only RustingStrata's own speed is measured, see [MODELS.md](MODELS.md#nemochonk-nano-95b-a7b-iq2_m-35-gb-q4_k_m-59-gb-mxfp4-60-gb).
-- Speculative/MTP for Qwen3.8-Flash-Next: neither RustingStrata nor llama.cpp has an MTP head for this file.
+- NemoChonk Nano (IQ2_M, Q4_K_M, MXFP4) against llama.cpp: only Strata-Pascal's own speed is measured, see [MODELS.md](MODELS.md#nemochonk-nano-95b-a7b-iq2_m-35-gb-q4_k_m-59-gb-mxfp4-60-gb).
+- Speculative/MTP for Qwen3.8-Flash-Next: neither Strata-Pascal nor llama.cpp has an MTP head for this file.
 - Other GPUs: see [V100-results.md](V100-results.md) and [SUPPORTED_GPUS.md](SUPPORTED_GPUS.md).
 
 ## Adding an entry
@@ -703,7 +703,7 @@ Write one section per model and file. Give:
 1. The machine.
 2. The file.
 3. The llama.cpp build and flags.
-4. The RustingStrata command.
+4. The Strata-Pascal command.
 5. The number of runs.
 6. What is not equal between the engines.
 

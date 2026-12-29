@@ -1,8 +1,8 @@
 /**
- * PascalStrata schedule model.
+ * Strata-Pascal schedule model.
  *
  * A roofline, not a measurement from a GTX 1060. Two schedules:
- * - strata: RustingStrata on sm_61 as documented (FP32 attention, dp4a only
+ * - strata: the documented sm_61 baseline (FP32 attention, dp4a only
  *   in the prefill GEMM, 48 KB tiles, one block per KV head, experts evicted
  *   when the prefill scratch grows).
  * - pascal: dp4a attention, flash-decode across every SM, packed KV, experts
@@ -131,7 +131,7 @@ export const CARDS: CardSpec[] = [
     l2: 3072,
     smem: 48,
     pcie: 12,
-    note: "GP102 · карта из публичных замеров RustingStrata",
+    note: "GP102 · карта из публичных замеров upstream",
   },
   {
     id: "970",
@@ -200,7 +200,7 @@ export const PROFILES: Profile[] = [
     id: "dense4",
     name: "Плотный 4B",
     blurb:
-      "Все слои плотные, экспертов нет. На P40 RustingStrata публиковал ~34 tok/s decode на коротком контексте.",
+      "Все слои плотные, экспертов нет. На P40 upstream публиковал ~34 tok/s decode на коротком контексте.",
     layers: 36,
     fullLayers: 36,
     attn: "dense",
@@ -283,7 +283,7 @@ export type PlanInput = {
   profile: Profile;
   /** KV layout used by the baseline schedule. */
   kv: KvKind;
-  /** PascalStrata stores a tighter KV when this is on. */
+  /** Strata-Pascal stores a tighter KV when this is on. */
   packKv: boolean;
   cpuBw: number;
   ctx: number;

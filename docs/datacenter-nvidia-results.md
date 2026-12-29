@@ -18,11 +18,11 @@ only.
 Commit `e1c2d6e`. Each job builds, then runs on one card:
 
 ```bash
-rustingstrata bench --model $M --gpu --backend cuda --pp 512,4096 --tg 128 --reps 3      # uncalibrated
-rustingstrata calibrate --model $M --backend cuda
-rustingstrata bench --model $M --gpu --backend cuda --pp 512,4096 --tg 128 --reps 3      # calibrated
-rustingstrata bench --model $M --gpu --backend cuda --pp 512,4096 --tg 128 --reps 3 --mtp 0
-rustingstrata check --model $M --backend vulkan
+strata-pascal bench --model $M --gpu --backend cuda --pp 512,4096 --tg 128 --reps 3      # uncalibrated
+strata-pascal calibrate --model $M --backend cuda
+strata-pascal bench --model $M --gpu --backend cuda --pp 512,4096 --tg 128 --reps 3      # calibrated
+strata-pascal bench --model $M --gpu --backend cuda --pp 512,4096 --tg 128 --reps 3 --mtp 0
+strata-pascal check --model $M --backend vulkan
 # then the same four steps with --backend vulkan
 ```
 
@@ -175,10 +175,10 @@ sha256 checked for each file.
 | H100 | H100 NVL | EPYC 9224 | same node as an earlier DeepSeek job that ended 4 minutes before, so part of the file was already in its page cache |
 
 ```bash
-rustingstrata check --model $M
-STRATA_DS_PROF=1 rustingstrata generate --model $M --prompt "The capital of France is" -n 16
+strata-pascal check --model $M
+STRATA_DS_PROF=1 strata-pascal generate --model $M --prompt "The capital of France is" -n 16
 # twice for each VRAM expert budget B in 9 and 60 (GB):
-STRATA_DS_PROF=1 STRATA_DS_GPU_EXPERTS=$B rustingstrata generate --model $M --prompt "$P" -n 128
+STRATA_DS_PROF=1 STRATA_DS_GPU_EXPERTS=$B strata-pascal generate --model $M --prompt "$P" -n 128
 ```
 
 `$P` is a prompt of 30 tokens: "The history of the printing press begins in East Asia, where woodblock printing was
@@ -259,7 +259,7 @@ Maximum resident set size was 34-36 GiB in the 128-token runs of the first two j
 Commit `7264e57` (v1.2.1). One GPU per job with 8 CPU cores and 48 GB RAM, no `calibrate` run, MTP off.
 
 ```bash
-rustingstrata bench --model $M --gpu --backend {cuda,vulkan} --pp 512,4096 --tg 128 --reps 3
+strata-pascal bench --model $M --gpu --backend {cuda,vulkan} --pp 512,4096 --tg 128 --reps 3
 ```
 
 Model: `Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf` (sha256 `ed7cda7e...f37fb0c`). It fits in VRAM on every card here, so all
@@ -308,7 +308,7 @@ vulkan: NVIDIA H100 NVL (NVIDIA 615.71.09), cooperative matrix f16 yes int8 yes,
 plan: weights+state+scratch 1984 MB (KV 82 MB for 4224 tokens, prefill 512 MB), expert slots 10002 MB, resident experts 10240/10240
 ```
 
-`rustingstrata check --backend vulkan --model $M` on each card: 96 (kernel, specialization) pairs checked, largest
+`strata-pascal check --backend vulkan --model $M` on each card: 96 (kernel, specialization) pairs checked, largest
 49152 bytes (`gemmi`) of 49152 allowed.
 
 ## 2026-11-10: test suite

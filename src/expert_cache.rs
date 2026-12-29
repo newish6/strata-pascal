@@ -336,7 +336,7 @@ pub fn cache_dir() -> PathBuf {
     let env = |k| std::env::var_os(k).filter(|v| !v.is_empty());
     env("XDG_CACHE_HOME").or_else(|| env("LOCALAPPDATA")).map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env("HOME").unwrap_or_default()).join(".cache"))
-        .join("rusting_strata")
+        .join("strata_pascal")
 }
 
 fn profile_path(m: &Model) -> PathBuf {

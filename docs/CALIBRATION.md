@@ -1,20 +1,20 @@
 # Calibration
 
-`rustingstrata calibrate` measures which prefill chunk, MTP draft count, short-prompt threshold and CPU thread count are fastest for one
+`strata-pascal calibrate` measures which prefill chunk, MTP draft count, short-prompt threshold and CPU thread count are fastest for one
 model on this machine. It writes them to `strata-<model>.json` in the cache folder, and later runs read that file.
 
 ```bash
-rustingstrata calibrate --model model.gguf
+strata-pascal calibrate --model model.gguf
 
 # Live panel: percent done, samples left, ETA
-rustingstrata calibrate --model model.gguf --pretty --status-interval 250ms
+strata-pascal calibrate --model model.gguf --pretty --status-interval 250ms
 
 # Two tasks, and a trace of every sample
-rustingstrata calibrate --model model.gguf --task prose --task coding --pp 128,512,2048 --tg 128 --samples 32 \
+strata-pascal calibrate --model model.gguf --task prose --task coding --pp 128,512,2048 --tg 128 --samples 32 \
     --out ./calib-reports
 
 # Every .gguf in a folder and its subfolders; a model that fails is reported and the rest go on
-rustingstrata calibrate --model ~/models
+strata-pascal calibrate --model ~/models
 ```
 
 One run per model, backend and device combination is enough. Every supported architecture is measured.
@@ -77,7 +77,7 @@ score = sqrt((prefill / baseline_prefill) · (decode / baseline_decode))
 `calibrate spec` finds the best spec type and draft count for each task.
 
 ```bash
-rustingstrata calibrate spec \
+strata-pascal calibrate spec \
     --model ~/Models/Inkling2/Inkling-2-Mini-UD-Q3_K_XL.gguf \
     --draft-model ~/Models/Inkling2/dspark-Inkling-2-Mini-Q8_0.gguf \
     --tasks prose,coding --spec-types ngram-simple,ngram-mod,ngram-cache \
@@ -140,15 +140,15 @@ Use separate reports for both workloads. The second calibration replaces the act
 and device order. The margins below are examples in MiB for GPU 0 and GPU 1 respectively.
 
 ```bash
-rustingstrata calibrate --model model.gguf --device 0,1 --vram-margin 768,512 --ctx 16384 --kv q8 --pp 512,2048,4096,8192 --tg 32 --out ./long-prompts
-rustingstrata calibrate --model model.gguf --device 0,1 --vram-margin 768,512 --ctx 16384 --kv q8 --pp 512 --tg 512 --out ./long-replies
+strata-pascal calibrate --model model.gguf --device 0,1 --vram-margin 768,512 --ctx 16384 --kv q8 --pp 512,2048,4096,8192 --tg 32 --out ./long-prompts
+strata-pascal calibrate --model model.gguf --device 0,1 --vram-margin 768,512 --ctx 16384 --kv q8 --pp 512 --tg 512 --out ./long-replies
 ```
 
 Use `bench` to compare explicit splits. For example, repeat this command with `--split 80,20`.
 Keep the model, prompt file, thread count, chunk size and draft settings the same in both runs.
 
 ```bash
-rustingstrata bench --model model.gguf --gpu --device 0,1 --split 75,25 --vram-margin 768,512 --ctx 16384 --kv q8 --chunk 1792 --mtp 0 --threads 4 --fixed-experts --prompt-file prompt.txt --pp 512,2048,4096,8192 --tg 128 --reps 3
+strata-pascal bench --model model.gguf --gpu --device 0,1 --split 75,25 --vram-margin 768,512 --ctx 16384 --kv q8 --chunk 1792 --mtp 0 --threads 4 --fixed-experts --prompt-file prompt.txt --pp 512,2048,4096,8192 --tg 128 --reps 3
 ```
 
 Record each card's free memory before load, margin, weights and state, prefill buffer, expert count and

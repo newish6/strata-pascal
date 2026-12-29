@@ -25,7 +25,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-bg text-fg flex flex-col">
       <header className="border-b border-line py-4 px-6 flex justify-between items-center">
-        <h1 className="font-mono text-2xl">PascalStrata</h1>
+        <h1 className="font-mono text-2xl">Strata-Pascal</h1>
         <div className="flex gap-4 items-center">
           <div className="text-sm">
             {engineStatus ? `${engineStatus.status} ${engineStatus.model ?? ''}` : 'Engine offline'}

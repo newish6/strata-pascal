@@ -67,7 +67,7 @@ fn dialog27_think_flag() -> anyhow::Result<()> {
         (&["--think"][..], worked),
         (&["--think", "false"][..], "4"),
     ] {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
             .arg("chat")
             .arg("--model")
             .arg(&model)
@@ -96,7 +96,7 @@ fn dialog27_think_flag() -> anyhow::Result<()> {
             "<|user|>/think What is 2 + 2?<|assistant|>",
         ),
     ] {
-        let out = Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+        let out = Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
             .arg("generate")
             .arg("--model")
             .arg(&model)

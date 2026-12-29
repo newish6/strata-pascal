@@ -5,7 +5,7 @@
 //!
 //! # Arithmetic order
 //!
-//! Unlike RustingStrata's default scalar-order kernels (which horizontally
+//! Unlike Strata-Pascal's default scalar-order kernels (which horizontally
 //! reduce each superblock's integer partial sums to a single `i32` before
 //! adding one `f32` per superblock), llama.cpp's AVX2+FMA kernels accumulate
 //! the 8-lane `f32` scaled partial sums in a YMM register (`__m256`) using FMA
@@ -45,7 +45,7 @@ use crate::quant::GgmlType;
 /// Accumulation policy for K-quant (`Q4_K`, `Q6_K`) × `Q8_K` dot products.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum KQuantAccumPolicy {
-    /// Default RustingStrata behavior: per-superblock integer horizontal
+    /// Default Strata-Pascal behavior: per-superblock integer horizontal
     /// reduction followed by scalar `f32` accumulation across superblocks.
     /// Bit-identical to the scalar reference kernels and packed `rows_x8`.
     #[default]

@@ -15,7 +15,7 @@ fn have_ffmpeg() -> bool {
 }
 
 fn dir() -> PathBuf {
-    let d = std::env::temp_dir().join("rustingstrata-video-tests");
+    let d = std::env::temp_dir().join("strata-pascal-video-tests");
     std::fs::create_dir_all(&d).expect("create scratch dir");
     d
 }

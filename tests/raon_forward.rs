@@ -228,7 +228,7 @@ fn unloaded_raon_keeps_its_effective_context() {
         }
     }
     let addr = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-    let mut server = Server(Command::new(env!("CARGO_BIN_EXE_rustingstrata"))
+    let mut server = Server(Command::new(env!("CARGO_BIN_EXE_strata_pascal"))
         .args(["serve", "--model", "tiny.gguf", "--models-dir", ".", "--addr", &addr.to_string(), "--threads", "2"])
         .current_dir(&dir).spawn().unwrap(), dir);
     let http: ureq::Agent = ureq::Agent::config_builder().proxy(None).timeout_global(Some(Duration::from_secs(5))).build().into();

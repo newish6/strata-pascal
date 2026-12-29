@@ -1,6 +1,6 @@
 # Usage
 
-Every command, flag and environment variable of `rustingstrata`. Install and quick start: [README](../README.md).
+Every command, flag and environment variable of `strata-pascal`. Install and quick start: [README](../README.md).
 A server for other people: [HOSTING.md](HOSTING.md). Measured speeds: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Commands
@@ -22,7 +22,7 @@ A failed command prints one `error: ...` line and exits with status 1. Colours g
 turns them off.
 
 `serve` adds each answered chat to `usage.json` next to the default models folder
-(`~/.local/share/rusting_strata/usage.json` on Linux). Servers sharing that folder use `usage.json.lock` to take turns
+(`~/.local/share/strata_pascal/usage.json` on Linux). Servers sharing that folder use `usage.json.lock` to take turns
 updating the totals. To reset `stats`, stop the servers and delete only `usage.json`.
 
 ### Developer tools: `tokenize` and `score`
@@ -30,8 +30,8 @@ updating the totals. To reset `stats`, stop the servers and delete only `usage.j
 `tokenize` encodes text with the model's GGUF tokenizer and prints `{"tokens": [...]}`:
 
 ```bash
-rustingstrata tokenize --model model.gguf --input "Hello, world!"
-printf '<|im_start|>user\nhi<|im_end|>\n' | rustingstrata tokenize --model model.gguf --input - --parse-special
+strata-pascal tokenize --model model.gguf --input "Hello, world!"
+printf '<|im_start|>user\nhi<|im_end|>\n' | strata-pascal tokenize --model model.gguf --input - --parse-special
 ```
 
 `score` teacher-forces `{"prompt": [ids], "continuation": [ids]}` (`--input -` reads stdin) and prints `{"argmax": [...], "top5": [[id, logprob], ...]}` for each continuation position.
@@ -44,13 +44,13 @@ With `--full-logits PATH`, `score` also streams the raw unnormalized logits incr
 - **Vocabulary order**: `0..vocab`, matching the model's GGUF token IDs.
 
 ```bash
-rustingstrata score --model model.gguf --input prompt.json --full-logits logits.bin
+strata-pascal score --model model.gguf --input prompt.json --full-logits logits.bin
 python3 -c 'import numpy as np; x = np.fromfile("logits.bin", dtype="<f4").reshape(n_pos, vocab)'
 ```
 
 ## Terminal
 
-`rustingstrata interface` asks for the model, the mode (terminal chat, chat page, API server or speed test), GPU or CPU,
+`strata-pascal interface` asks for the model, the mode (terminal chat, chat page, API server or speed test), GPU or CPU,
 the context length and, for a server, the address. Enter takes the default in brackets. It prints the command it runs,
 so you can copy it.
 
@@ -64,18 +64,18 @@ so you can copy it.
 | `--graph` | off | Adds Braille graphs of prefill and decode speed. Requires `--pretty`. |
 | `--status-interval T` | `500ms` with `--pretty`, else `2s` | `100ms` through `5s`. Or `STRATA_STATUS_INTERVAL`; the flag wins. |
 
-`update` works on Linux and Windows x86_64. The old binary stays as `rustingstrata.old` until the next update. A
+`update` works on Linux and Windows x86_64. The old binary stays as `strata-pascal.old` until the next update. A
 source build is replaced by the release build. A binary under `/usr/` or `/opt/` (the AUR package
-`rustingstrata-bin`) or in winget's or Scoop's folders is left alone: use the package manager.
+`strata-pascal-bin`) or in winget's or Scoop's folders is left alone: use the package manager.
 
 At start, `serve` and a double-clicked binary ask GitHub once, with a 5 s limit, and print one line if a newer release
 is out. `STRATA_NO_UPDATE_CHECK=1` turns that off.
 
 ## Chat page
 
-`rustingstrata` with no arguments opens the chat page. The page offers these models:
+`strata-pascal` with no arguments opens the chat page. The page offers these models:
 
-- The models folder: `%LOCALAPPDATA%\rusting_strata\models` on Windows, `~/.local/share/rusting_strata/models`
+- The models folder: `%LOCALAPPDATA%\strata_pascal\models` on Windows, `~/.local/share/strata_pascal/models`
   elsewhere, or `serve --models-dir`.
 - GGUF files in the Hugging Face cache (`~/.cache/huggingface/hub`, `HF_HUB_CACHE`, `HF_HOME`) and in llama.cpp's
   cache (`~/.cache/llama.cpp`, `LLAMA_CACHE`).
@@ -109,7 +109,7 @@ table's path in the **n-gram table (PLE)** field. On the command line, use `--mo
 ### Tools (MCP)
 
 The chat page can call the tools of Model Context Protocol servers. List them in a JSON file, in the format other MCP
-clients use. Pass it with `serve --mcp FILE` or `STRATA_MCP`. The default is `mcp.json` in the `rusting_strata` folder
+clients use. Pass it with `serve --mcp FILE` or `STRATA_MCP`. The default is `mcp.json` in the `strata_pascal` folder
 that holds the default models folder.
 
 ```json
@@ -479,8 +479,8 @@ device = [0, 1]
 ```
 
 ```bash
-rustingstrata serve --preset qwen-32k.toml --ctx 8192   # a flag on the command line wins
-rustingstrata calibrate --preset qwen-32k.toml          # writes the tuned chunk, mtp, short and threads into the file
+strata-pascal serve --preset qwen-32k.toml --ctx 8192   # a flag on the command line wins
+strata-pascal calibrate --preset qwen-32k.toml          # writes the tuned chunk, mtp, short and threads into the file
 ```
 
 - A key that only another command takes is skipped, so one file serves `serve`, `chat` and `calibrate`.
@@ -525,15 +525,15 @@ temp = 0.85
 ### Calibration
 
 ```bash
-rustingstrata calibrate --model model.gguf
-rustingstrata calibrate --model ~/models     # every model in the folder and its subfolders
+strata-pascal calibrate --model model.gguf
+strata-pascal calibrate --model ~/models     # every model in the folder and its subfolders
 ```
 
 `calibrate` measures the best chunk, draft count, short-prompt threshold and CPU thread count. Later runs read them unless flags override.
 The options and the file names are in [CALIBRATION.md](CALIBRATION.md).
 
-The result goes to `~/.cache/rusting_strata`, to `$XDG_CACHE_HOME/rusting_strata` when that is set, or to
-`%LOCALAPPDATA%\rusting_strata` on Windows. In a container, set `XDG_CACHE_HOME` to a mounted path: `docker run --rm`
+The result goes to `~/.cache/strata_pascal`, to `$XDG_CACHE_HOME/strata_pascal` when that is set, or to
+`%LOCALAPPDATA%\strata_pascal` on Windows. In a container, set `XDG_CACHE_HOME` to a mounted path: `docker run --rm`
 otherwise discards the file on exit.
 
 CUDA NVRTC cubins use that same directory by default. `STRATA_CUBIN_CACHE_DIR` moves **only** the cubins, when
@@ -668,7 +668,7 @@ When a request repeats the previous request's messages and adds new ones, only t
 reports it as `usage.prompt_tokens_details.cached_tokens`.
 
 - Qwen3.6's template drops the think block of earlier replies, which forces a full prefill on each new user message.
-  RustingStrata keeps those blocks by default. `--preserve-thinking false` follows the template.
+  Strata-Pascal keeps those blocks by default. `--preserve-thinking false` follows the template.
 - A request with another history, such as an agent's side request for a title, parks the conversation in host memory
   (`--cache-ram`). The next request that continues it takes it back.
 - `--prompt-cache PATH` keeps the last conversation and the newest 4 parked ones over a restart or model switch.
@@ -735,7 +735,7 @@ the model loaded with.
 ## Several GPUs
 
 ```bash
-rustingstrata serve --model model.gguf --gpu --device 0,1 --split 30,70
+strata-pascal serve --model model.gguf --gpu --device 0,1 --split 30,70
 ```
 
 `--device 0,1` splits the layers over the cards in proportion to their free VRAM, so more experts stay in VRAM. The
@@ -840,7 +840,7 @@ The model-specific name wins if both names are set. Existing scripts can keep us
 | `STRATA_HA_MAILBOX=1` | The CPU attention waits on a spinning thread instead of a stream host function (measured the same). |
 | `STRATA_HA_PROF=1` | Prints the CPU attention's time per call every 320 calls. |
 | `STRATA_COLD_KEEP=1` | Marks bytes copied to VRAM reclaimable instead of dropping them from the page cache. |
-| `STRATA_CUBIN_CACHE_DIR` | unset: `XDG_CACHE_HOME`/`LOCALAPPDATA`/`~/.cache` + `rusting_strata` | Directory for CUDA NVRTC cubins only; an empty value is unset. It does not move calibration, routing profiles or HIP paths. The key and the NVRTC version/architecture guards are unchanged. See [Calibration](#calibration). |
+| `STRATA_CUBIN_CACHE_DIR` | unset: `XDG_CACHE_HOME`/`LOCALAPPDATA`/`~/.cache` + `strata_pascal` | Directory for CUDA NVRTC cubins only; an empty value is unset. It does not move calibration, routing profiles or HIP paths. The key and the NVRTC version/architecture guards are unchanged. See [Calibration](#calibration). |
 | `STRATA_ADAPT_EVERY`, `STRATA_ADAPT_SWAPS` | How `serve` learns the expert placement from the reply. Default: 16 swaps every 16 tokens. |
 | `STRATA_PREFILL_PROTECT=0` | Lets a prompt place experts freely. By default a prompt in `serve` moves at most 10% of the expert slots. |
 | `STRATA_RESET_COUNTS=1` | Turns that `serve` behaviour on for other commands. |

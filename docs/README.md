@@ -5,10 +5,10 @@ Install, quick start and the headline numbers are in the [README](../README.md).
 ## Guides
 
 - [USAGE.md](USAGE.md): every command and flag, the chat page, the server API, prompt caching, several GPUs.
-- [COMPARE.md](COMPARE.md) shows matching RustingStrata and llama.cpp commands and how to check token agreement.
+- [COMPARE.md](COMPARE.md) shows matching Strata-Pascal and llama.cpp commands and how to check token agreement.
 - [MODELS.md](MODELS.md): supported models and GGUF types, and the notes for each model.
 - [HOSTING.md](HOSTING.md): running a server for other people (keys, TLS, systemd, usage log).
-- [CALIBRATION.md](CALIBRATION.md): `rustingstrata calibrate` and the file it writes.
+- [CALIBRATION.md](CALIBRATION.md): `strata-pascal calibrate` and the file it writes.
 - [VISION.md](VISION.md): image input.
 - [LORA.md](LORA.md): LoRA and abliteration adapters.
 - [SUPPORTED_GPUS.md](SUPPORTED_GPUS.md): every GPU tried so far.

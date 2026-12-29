@@ -1,6 +1,6 @@
 # Supported GPUs
 
-Find your card in the first table. "Tested" means a person ran RustingStrata on that card. "Compiles" means the
+Find your card in the first table. "Tested" means a person ran Strata-Pascal on that card. "Compiles" means the
 source builds for that architecture but nobody has run it there.
 
 AMD setup is in [AMD.md](AMD.md). The experimental HIP backend, brought up on an RX 9070 XT, is in [HIP.md](HIP.md).
@@ -34,7 +34,7 @@ The tested Ampere, Ada and Hopper cards have cooperative matrices (f16 and int8)
 
 ## Measured speed
 
-`rustingstrata bench` on `Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf`. Compare numbers only within one row. More tables are in
+`strata-pascal bench` on `Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf`. Compare numbers only within one row. More tables are in
 [BENCHMARKS.md](BENCHMARKS.md).
 
 | GPU | Backend | Prefill, pp 4096 (tok/s) | Decode (tok/s) | Calibrated in a later job: decode (tok/s) | Same job, `--mtp 0` |
@@ -145,11 +145,11 @@ Open an issue or PR that adds a row. Please send:
 2. The model file name and the output of this command:
 
    ```bash
-   rustingstrata bench --model <gguf> --gpu --pp 512,4096 --tg 128 --reps 3
+   strata-pascal bench --model <gguf> --gpu --pp 512,4096 --tg 128 --reps 3
    ```
 
 3. The `cargo test --release` result or the failing test names. For Vulkan, also
-   `rustingstrata check --backend vulkan --model <gguf>`.
+   `strata-pascal check --backend vulkan --model <gguf>`.
 4. The exact error text of anything that failed.
 
 Mark rows "Tested" only for cards you ran yourself.

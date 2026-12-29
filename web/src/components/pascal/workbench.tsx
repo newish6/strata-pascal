@@ -129,7 +129,7 @@ export function Workbench() {
           </div>
           <p className="max-w-3xl text-pretty text-sm leading-relaxed text-muted md:text-base">
             Расписание prefill и decode для Pascal и соседних старых карт. На GTX 1060 6GB
-            RustingStrata упирается в FP32 attention: у потребительского Pascal{" "}
+            FP32-fallback упирается в attention: у потребительского Pascal{" "}
             <span className="text-fg">f16×2 в 64 раза медленнее FP32</span>, а длинный шаг будит
             не все SM. Цифры ниже — крыша по шине и ALU, не прогон вашей карты.
           </p>
@@ -167,7 +167,7 @@ export function Workbench() {
               <p className="text-xs leading-relaxed text-muted">{profile.blurb}</p>
             </Field>
 
-            <Field label="KV у RustingStrata">
+            <Field label="KV у движка">
               <div className="grid grid-cols-4 gap-1">
                 {KV.map((k) => (
                   <button
@@ -218,7 +218,7 @@ export function Workbench() {
             <div className="flex flex-col gap-2">
               <Toggle
                 on={packKv}
-                title="T3 KV в PascalStrata"
+                title="T3 KV в Strata-Pascal"
                 text="50 байт на 128 значений. Кэш остаётся на карте, эксперты не вытесняются."
                 set={setPackKv}
               />
@@ -247,21 +247,21 @@ export function Workbench() {
 
             <div className="grid gap-3 sm:grid-cols-3">
               <Stat
-                kicker="RustingStrata"
+                kicker="FP32-fallback"
                 value={fmtTok(strata.tokPerSec)}
                 unit="tok/s decode"
                 detail={fmtMs(strata.seconds)}
                 tone="rust"
               />
               <Stat
-                kicker="PascalStrata"
+                kicker="Strata-Pascal"
                 value={fmtTok(pascal.tokPerSec)}
                 unit="tok/s без MTP"
                 detail={`${fmtX(pascal.tokPerSec / strata.tokPerSec)} к шагу Strata`}
                 tone="brass"
               />
               <Stat
-                kicker={mtpOn ? "PascalStrata + MTP" : "MTP выключен"}
+                kicker={mtpOn ? "Strata-Pascal + MTP" : "MTP выключен"}
                 value={fmtTok(live)}
                 unit="tok/s decode"
                 detail={
@@ -283,7 +283,7 @@ export function Workbench() {
                   <span className="ml-2 text-sm text-brass">{fmtTok(ppP.tokPerSec)}</span>
                 </p>
                 <p className="mt-1 text-xs text-muted">
-                  Strata → PascalStrata, {fmtX(prefillX)}. Короткий промпт уже близок к шине: Strata
+                  Strata → Strata-Pascal, {fmtX(prefillX)}. Короткий промпт уже близок к шине: Strata
                   и так делает dp4a GEMM. Длинный prefill упирается в FP32 attention.
                 </p>
               </div>
@@ -335,7 +335,7 @@ export function Workbench() {
                   SM заняты · {card.sms} шт · внимание decode
                 </h2>
                 <p className="mt-2 text-xs text-muted">
-                  Strata: один блок на KV-голову ({profile.kvHeads}). PascalStrata режет
+                  Strata: один блок на KV-голову ({profile.kvHeads}). Strata-Pascal режет
                   последовательность, пока не встанут все SM
                   {pascal.dp4a ? ", и считает QK через dp4a" : ""}.
                   {!hasDp4a(card) ? " На Maxwell dp4a нет — остаётся FP32." : ""}
@@ -373,7 +373,7 @@ export function Workbench() {
         <section className="grid gap-3 md:grid-cols-2">
           <Note
             title="Attention на dp4a, не на fp16"
-            body="Документация RustingStrata прямо пишет: на sm_61 prefill attention идёт в FP32, потому что f16×2 мёртв, а dp4a используется в GEMM весов. PascalStrata квантует Q и K в int8 с масштабом на голову и собирает скаляр через __dp4a. Softmax остаётся FP32. На Maxwell этого пути нет."
+            body="Документация upstream прямо пишет: на sm_61 prefill attention идёт в FP32, потому что f16×2 мёртв, а dp4a используется в GEMM весов. Strata-Pascal квантует Q и K в int8 с масштабом на голову и собирает скаляр через __dp4a. Softmax остаётся FP32. На Maxwell этого пути нет."
           />
           <Note
             title="Flash-decode на все SM"
@@ -465,7 +465,7 @@ export function Workbench() {
         <footer className="border-t border-line pt-4 text-xs leading-relaxed text-muted">
           Крыша не обещает бит-в-бит GGUF и не заменяет прогон. Она фиксирует, куда на sm_61 девается
           шаг: FP32 attention, недогруз SM, вытеснение экспертов, PCIe, если KV не влез. P40 в списке
-          карт — ориентир из публичных замеров RustingStrata, не калибровка этой модели.
+          карт — ориентир из публичных замеров upstream, не калибровка этой модели.
         </footer>
       </div>
     </main>

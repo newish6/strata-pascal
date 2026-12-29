@@ -4,7 +4,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
-/// Parsed token IDs for `rustingstrata score`.
+/// Parsed token IDs for `strata-pascal score`.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ScoreInput {
     pub prompt: Vec<u32>,

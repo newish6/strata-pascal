@@ -41,7 +41,7 @@ The second 512K follow-up contained two Python functions and explanatory prose. 
 ## Hardware and placement
 
 - Windows 11, NVIDIA driver 616.56, GeForce RTX 4070 Ti 12 GB (SM 8.9), Intel Core i5-14600KF, 64 GiB system RAM, one CUDA GPU. NVRTC 13.1.
-- Official RustingStrata v1.5.1 Windows release, commit `90fe6c89c2b42ef4a0c8840063ae1deae265ef9b`, executable SHA-256 `f39d72fe6a6171e05ba1661c9d8c19ff22e7cb650f6b3634abe4093a26f5e538`. [Source](https://github.com/RustingStudio/RustingStrata/tree/90fe6c89c2b42ef4a0c8840063ae1deae265ef9b)
+- Official RustingStrata v1.5.1 Windows release (upstream), commit `90fe6c89c2b42ef4a0c8840063ae1deae265ef9b`, executable SHA-256 `f39d72fe6a6171e05ba1661c9d8c19ff22e7cb650f6b3634abe4093a26f5e538`. [Source](https://github.com/RustingStudio/RustingStrata/tree/90fe6c89c2b42ef4a0c8840063ae1deae265ef9b)
 - Qwen4-35B-A3B UD-Q4_K_M, two GGUF shards (23,664,328,800 and 11,520,258,240 bytes; 35.18 GB total). SHA-256, in shard order: `e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76`, `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4`. The server reports a training context of 1,048,576. All runs used the GGUF's RoPE settings. [Pinned GGUF files](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q4_K_M)
 
 | Window | Planned Q8 KV (MiB) | Resident experts / 10,496 | Peak dedicated GPU (GiB) | Peak shared GPU (GiB) | Peak process working set (GiB) |
@@ -65,7 +65,7 @@ Memory columns give the range of **sampled per-process maxima** for the three tr
 Download both GGUF shards into one directory. On Windows with Python 3.9+, PowerShell 7, `nvidia-smi` and the v1.5.1 CUDA runtime available, free the GPU for an exclusive run. From the repository root:
 
 ```powershell
-python tools/qwen4_long_context/run.py --exe C:/bin/rustingstrata.exe --model C:/models/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf --out results/qwen4-long
+python tools/qwen4_long_context/run.py --exe C:/bin/strata-pascal.exe --model C:/models/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf --out results/qwen4-long
 python tools/qwen4_long_context/summarize.py results/qwen4-long
 ```
 
@@ -74,7 +74,7 @@ Use a new output directory. The [runner](../tools/qwen4_long_context/run.py) wri
 The equivalent server invocation for the controlled 256K row is:
 
 ```sh
-rustingstrata serve --model Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf --alias qwen4-35b-a3b --addr 127.0.0.1:18989 --gpu --backend cuda --ctx 262144 --kv q8 --chunk 4096 --vram-margin 512 --parallel 1 --threads 6 --mtp 1 --arena --prefill-cpu
+strata-pascal serve --model Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf --alias qwen4-35b-a3b --addr 127.0.0.1:18989 --gpu --backend cuda --ctx 262144 --kv q8 --chunk 4096 --vram-margin 512 --parallel 1 --threads 6 --mtp 1 --arena --prefill-cpu
 ```
 
 As a separate end-to-end check, this runner completed a fresh 64K session on the same workstation: 64,226 cold input tokens, 38.58 s TTFT, exact retrieval and a passing function. Its post-run manifest matched the executable and both shard hashes above. This smoke run is excluded from the controlled medians.

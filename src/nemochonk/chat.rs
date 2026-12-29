@@ -1,4 +1,4 @@
-//! `rustingstrata generate|chat|serve` for NemoChonk Nano: the engine's sampler, the thinking budget and the
+//! `strata-pascal generate|chat|serve` for NemoChonk Nano: the engine's sampler, the thinking budget and the
 //! template's reasoning effort; the projections and resident experts on the GPU when it is open, the K/V and the
 //! recurrent state kept across requests while the new prompt extends them or a checkpoint of them (`serve`).
 //! Tool calls (`[TOOL_CALLS]name[ARGS]{..}`) go out as OpenAI `tool_calls`, `tool_choice` is enforced; images are refused.
@@ -334,7 +334,7 @@ fn open_model<'a>(g: &'a Gguf, mtp: Option<&'a Gguf>) -> Result<NemoModel<'a>> {
     Ok(m)
 }
 
-/// `rustingstrata generate`: raw prompt (no template, BOS in front), sampled with `smp`, prints the continuation.
+/// `strata-pascal generate`: raw prompt (no template, BOS in front), sampled with `smp`, prints the continuation.
 pub fn generate<'a>(g: &'a Gguf, prompt: &str, n: usize, mut smp: Sampler, mtp: Option<&'a Gguf>) -> Result<()> {
     gpu_defaults();
     let tok = Tokenizer::from_gguf(g)?;
@@ -353,7 +353,7 @@ pub fn generate<'a>(g: &'a Gguf, prompt: &str, n: usize, mut smp: Sampler, mtp: 
     full.map_or(Ok(()), Err)
 }
 
-/// `rustingstrata chat`: the first turn renders the template, later turns add the end of the reply and the next user
+/// `strata-pascal chat`: the first turn renders the template, later turns add the end of the reply and the next user
 /// turn to the cache. Reasoning prints dimmed in brackets; `budget` caps it.
 pub fn chat<'a>(g: &'a Gguf, system: Option<String>, n: usize, effort: &str, smp: Sampler, budget: usize, mtp: Option<&'a Gguf>) -> Result<()> {
     gpu_defaults();
@@ -498,7 +498,7 @@ fn ckpt_points(tok: &Tokenizer, ids: &[u32], keep: usize) -> Vec<usize> {
 /// The shortest piece of a prompt that `serve` splits off for a checkpoint (`ckpt_points`).
 const CKPT_MIN_PIECE: usize = 64;
 
-/// The chat of `rustingstrata serve` for NemoChonk Nano (see `serve::Own`): one request at a time, JSON or SSE, the
+/// The chat of `strata-pascal serve` for NemoChonk Nano (see `serve::Own`): one request at a time, JSON or SSE, the
 /// request's sampling over the server's `smp`, `thinking_budget` over `budget`. The text between `[THINK]` and
 /// `[/THINK]` arrives as `reasoning_content`, `[TOOL_CALLS]` as `tool_calls`; images are refused. The recurrent state
 /// cannot be cut back, so the prompt is read on from the model's state when it starts with every token fed so far,
