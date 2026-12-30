@@ -774,10 +774,11 @@ fn dp4a_attn_names() -> impl Iterator<Item = String> {
 /// Whether the decode attention of a launch runs on the Pascal `__dp4a` kernels (`attn_decode_dp4a_*` in
 /// kernels.cu): 4 int8 products per instruction against the FP32 CUDA-core fallback and no f16x2 dequant at all
 /// (1/64 of the FP32 rate on sm_61). Needs a quantized cache on both sides with equal modes — q8 (1) or q4_0 (2),
-/// the two row layouts the kernel unpacks — no QSA selection (`sel`, which stays on attn_decode_t) and head_dim
-/// 128 or 256; `dp4a` is `Gpu::dp4a_gemm`, which already folds in STRATA_NO_DP4A. Pure so a CPU test pins the gate.
-pub(crate) fn attn_dp4a_pick(pascal: bool, dp4a: bool, k: u32, v: u32, sel: u64, hd: usize) -> bool {
-    pascal && dp4a && k == v && (k == 1 || k == 2) && sel == 0 && (hd == 128 || hd == 256)
+/// the two row layouts the kernel unpacks — and head_dim 128 or 256; QSA (`sel`) is served too, the kernel gathers
+/// the cell list like attn_decode_t. `dp4a` is `Gpu::dp4a_gemm`, which already folds in STRATA_NO_DP4A. Pure so a
+/// CPU test pins the gate.
+pub(crate) fn attn_dp4a_pick(pascal: bool, dp4a: bool, k: u32, v: u32, hd: usize) -> bool {
+    pascal && dp4a && k == v && (k == 1 || k == 2) && (hd == 128 || hd == 256)
 }
 
 /// The kernel names to load from the cubin: the full list on sm_80+, without the int8 GEMM (`gemmi_*`, `gemmis_*` and
@@ -1524,7 +1525,7 @@ impl Gpu {
         let g = [8, 4, 2, 1].into_iter().find(|&g| group % g == 0 && g * hd <= 2048).unwrap();
         // Rows of several sequences (kvt, `attn_rows`) run the GQA kernel with the caller's split count.
         let ns = if kvt != 0 { ns1 } else { ATT_SPLITS };
-        let dp4a = attn_dp4a_pick(self.pascal, self.dp4a_gemm, self.kv_k_mode, self.kv_v_mode, sel, hd);
+        let dp4a = attn_dp4a_pick(self.pascal, self.dp4a_gemm, self.kv_k_mode, self.kv_v_mode, hd);
         let pz = (nh * ns * (hd + 2)) as i32;  // a token's partials, as attn_merge strides them
         // gq_min i32::MAX or 0 fixes the regime, so the kernel that would exit at once is not launched.
         // The dp4a kernels take both entries on a Pascal q8 cache; their dynamic shared memory is the same
@@ -3522,6 +3523,74 @@ mod tests {
         dp4a_decode_parity(2);
     }
 
+    /// QSA parity: the same dp4a kernels against the FP32 fallback attending a cell list (sel[0] rows gathered
+    /// from a long cache), the qwen4exp decode regime. A negative count must fall both back to dense attention.
+    #[test]
+    fn cuda_attn_dp4a_decode_matches_fallback_on_qsa() {
+        if !unsafe { sys::is_culib_present() } {
+            eprintln!("skipping the dp4a QSA parity test: no CUDA driver");
+            return;
+        }
+        const NH: usize = 32;
+        const NKV: usize = 8;
+        let gpu = Gpu::with_kv_modes(0, 1, 1).expect("CUDA dp4a QSA parity test: kernel compile/init");
+        if !(gpu.pascal || gpu.dp4a_gemm) {
+            eprintln!("skipping: the device has no __dp4a path");
+            return;
+        }
+        let mut seed = 0x5eed_u32;
+        let mut random = || { seed = seed.wrapping_mul(1664525).wrapping_add(1013904223); (seed >> 8) as f32 / 16777216.0 - 0.5 };
+        for hd in [128usize, 256] {
+            let (rows, top, sst) = (4096usize, 1000usize, 1002usize);  // cells 141 apart (odd, coprime with rows)
+            let scale = 1.0f32 / (hd as f32).sqrt();
+            let n = NKV * hd;
+            let kvk: Vec<f32> = (0..rows * n).map(|_| random()).collect();
+            let kvv: Vec<f32> = (0..rows * n).map(|_| random()).collect();
+            let q: Vec<f32> = (0..NH * hd).map(|_| random()).collect();
+            let mut sel = vec![0i32; sst];
+            sel[0] = top as i32;
+            for i in 0..top {
+                sel[1 + i] = ((i * 141 + 7) % rows) as i32;
+            }
+            let g: &dyn Backend = &gpu;
+            let (gk, gv, gq) = (g.alloc(4 * kvk.len()).unwrap(), g.alloc(4 * kvv.len()).unwrap(), g.alloc(4 * q.len()).unwrap());
+            let (ck, cv) = (g.alloc(2 * super::kv_mode_words(1, rows * n, hd)).unwrap(), g.alloc(2 * super::kv_mode_words(1, rows * n, hd)).unwrap());
+            let (ga, gb, gpart, gz, gs, gsel) =
+                (g.alloc(4 * q.len()).unwrap(), g.alloc(4 * q.len()).unwrap(), g.alloc(4 * NH * ATT_SPLITS * (hd + 2)).unwrap(),
+                    g.alloc(4).unwrap(), g.alloc(8).unwrap(), g.alloc(4 * sst).unwrap());
+            g.put(&kvk, &gk, 0).unwrap(); g.put(&kvv, &gv, 0).unwrap(); g.put(&q, &gq, 0).unwrap();
+            g.put(&[0i32], &gz, 0).unwrap();
+            g.put(&[rows as i32 - 1, 0], &gs, 0).unwrap();
+            g.put(&sel, &gsel, 0).unwrap();
+            g.kv_store(gk.addr(), gv.addr(), ck.addr(), cv.addr(), n, rows, gz.addr(), hd).unwrap();
+            let run = |name: &str, gq_min: i32, out: u64| -> anyhow::Result<()> {
+                let (gx, gy) = if gq_min == 0 { (NH as u32 / 4, ATT_SPLITS as u32) } else { (NH as u32, ATT_SPLITS_1 as u32) };
+                launch!(&gpu, name, cfg((gx, gy), 256, (8 * hd * 4) as u32),
+                    gq.addr(), ck.addr(), cv.addr(), gpart.addr(), gs.addr(), NH as i32, NKV as i32, hd as i32,
+                    scale, gq_min, (NH * ATT_SPLITS * (hd + 2)) as i32, 1i32, gsel.addr(), sst as i32, 0u64, 0i32, 0u64);
+                launch!(&gpu, "attn_merge", LaunchConfig { grid_dim: (NH as u32, 1, 1), block_dim: (256, 1, 1), shared_mem_bytes: 0 },
+                    gpart.addr(), 0u64, out, hd as i32, ATT_SPLITS as i32, gs.addr(), ATT_SPLITS_1 as i32, gq_min, 0u64, 0u64);
+                Ok(())
+            };
+            for gq_min in [i32::MAX, 0] {
+                let suf = if gq_min == 0 { "_gqa" } else { "" };
+                run(&format!("attn_decode_dp4a{suf}_{hd}"), gq_min, ga.addr()).unwrap();
+                run(&format!("attn_decode{suf}_{hd}"), gq_min, gb.addr()).unwrap();
+                g.sync().unwrap();
+                let (a, b): (Vec<f32>, Vec<f32>) = (g.get(&ga, 0, q.len()).unwrap(), g.get(&gb, 0, q.len()).unwrap());
+                let (mut max_abs, mut diff_sq, mut ref_sq) = (0.0f64, 0.0f64, 0.0f64);
+                for (x, y) in a.iter().zip(&b) {
+                    assert!(x.is_finite() && y.is_finite(), "non-finite dp4a QSA output");
+                    let d = (*x as f64) - (*y as f64);
+                    max_abs = max_abs.max(d.abs()); diff_sq += d * d; ref_sq += (*y as f64) * (*y as f64);
+                }
+                let rel_rms = (diff_sq / ref_sq.max(1e-30)).sqrt();
+                eprintln!("CUDA dp4a vs fallback (QSA sel, {top}/{rows} cells): hd={hd}, gq_min={gq_min}, max_abs={max_abs:.6e}, rel_rms={rel_rms:.6e}");
+                assert!(rel_rms < 0.03 && max_abs < 0.1, "dp4a QSA decode diverges: hd={hd} gq_min={gq_min} rel_rms={rel_rms}");
+            }
+        }
+    }
+
     #[test]
     fn prune_ptx_drops_only_stale_ptx() {
         let d = std::env::temp_dir().join(format!("strata_prune_{}", std::process::id()));
@@ -3899,16 +3968,15 @@ mod tests {
     /// at device open).
     #[test]
     fn attn_dp4a_pick_gate() {
-        assert!(super::attn_dp4a_pick(true, true, 1, 1, 0, 128));
-        assert!(super::attn_dp4a_pick(true, true, 1, 1, 0, 256));
-        assert!(super::attn_dp4a_pick(true, true, 2, 2, 0, 128));
-        assert!(super::attn_dp4a_pick(true, true, 2, 2, 0, 256));
-        let bad = [(false, true, 1, 1, 0, 128), (true, false, 1, 1, 0, 128), (true, true, 0, 1, 0, 128),
-            (true, true, 1, 0, 0, 128), (true, true, 2, 1, 0, 128), (true, true, 1, 2, 0, 128),
-            (true, true, 4, 4, 0, 128), (true, true, 6, 6, 0, 128),
-            (true, true, 1, 1, 0x1000, 128), (true, true, 2, 2, 0x1000, 128), (true, true, 1, 1, 0, 64), (true, true, 2, 2, 0, 512)];
-        for (p, d, k, v, s, h) in bad {
-            assert!(!super::attn_dp4a_pick(p, d, k, v, s, h), "must reject p={p} d={d} k={k} v={v} sel={s} hd={h}");
+        assert!(super::attn_dp4a_pick(true, true, 1, 1, 128));
+        assert!(super::attn_dp4a_pick(true, true, 1, 1, 256));
+        assert!(super::attn_dp4a_pick(true, true, 2, 2, 128));
+        assert!(super::attn_dp4a_pick(true, true, 2, 2, 256));
+        let bad = [(false, true, 1, 1, 128), (true, false, 1, 1, 128), (true, true, 0, 1, 128),
+            (true, true, 1, 0, 128), (true, true, 2, 1, 128), (true, true, 1, 2, 128),
+            (true, true, 4, 4, 128), (true, true, 6, 6, 128), (true, true, 1, 1, 64), (true, true, 2, 2, 512)];
+        for (p, d, k, v, h) in bad {
+            assert!(!super::attn_dp4a_pick(p, d, k, v, h), "must reject p={p} d={d} k={k} v={v} hd={h}");
         }
     }
 

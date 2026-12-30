@@ -7919,8 +7919,9 @@ extern "C" __global__ void __launch_bounds__(256, 3) attn_decode_gqa4_128(ATT_AR
 // the int8 codes. Built for the q8 cache (K_MODE == V_MODE == 1) and the q4_0 one (== 2): q4 lanes unpack the two
 // nibbles of every byte into signed codes (nibble - 8, kv_put M == 2) in registers before the dp4a chain, so the
 // same dot/accumulate body serves both. Grid, part layout ([acc | max | sum] per head per split), split bounds and
-// the empty-split writes match attn_decode_t, so attn_merge consumes the results unchanged. sel (QSA) is null here
-// by the launcher's contract; win is handled through the base offset exactly as upstream. No cp.async staging:
+// the empty-split writes match attn_decode_t, so attn_merge consumes the results unchanged. sel (QSA) is the
+// per-token cell list of attn_decode_t (sel[0] rows, sel[1 ..] the gathered cache rows, a negative count falls back
+// to dense); win is handled through the base offset exactly as upstream. No cp.async staging:
 // sm_61 has none, rows are read directly from global. Dynamic shared = 8 * hd * 4 bytes (mod.rs): the Q codes plus
 // scales during the loop, the nw * hd FP32 accumulator staging after it.
 #if ((K_MODE == 1 && V_MODE == 1) || (K_MODE == 2 && V_MODE == 2)) && !STRATA_HIP
@@ -7932,13 +7933,15 @@ __device__ __forceinline__ u32 q4_codes(u32 w) {
          | (((((w >> 12) & 0x0fu) - 8u) & 0xffu) << 24);
 }
 template <int PER, int G> __device__ __forceinline__ void attn_decode_dp4a_t(
-        const float* q, const u16* kc, const u16* vc, float* part, const int* step,
+        const float* q, const u16* kc, const u16* vc, float* part, const int* step, const int* sel,
         int nh, int nkv, float scale, int bx, int win) {
     constexpr bool Q4 = K_MODE == 2;  // the guard keeps the halves equal; PER <= 8, so one u32 source load is 8 dims
     constexpr int hd = PER * 32, C = 32, J = C / 8, QW = PER / 4,
                   ROWB = (Q4 ? hd / 2 : hd) + hd / 16;  // q8: hd int8 bytes; q4: hd / 2 nibble bytes; + hd / 32 f16 scales
-    int base = win > 0 ? max(step[0] + 1 - win, 0) : 0;
-    int n_pos = step[0] + 1 - base, ns = gridDim.y, per_s = max((n_pos + ns - 1) / ns, 16);
+    if (sel && sel[0] < 0) sel = nullptr;  // a negative count asks for dense attention, exactly as attn_decode_t
+    int base = sel ? 0 : (win > 0 ? max(step[0] + 1 - win, 0) : 0);
+    auto cell = [&](int i) -> size_t { return sel ? (size_t)sel[1 + i] : (size_t)(base + i); };
+    int n_pos = sel ? sel[0] : step[0] + 1 - base, ns = gridDim.y, per_s = max((n_pos + ns - 1) / ns, 16);
     int p0 = blockIdx.y * per_s, p1 = min(n_pos, p0 + per_s);
     if (p0 >= n_pos) {  // empty split: -INFINITY max, zero sums, exactly the attn_decode_t contract
         for (int i = 0; i < G; i++)
@@ -7990,8 +7993,8 @@ template <int PER, int G> __device__ __forceinline__ void attn_decode_dp4a_t(
         float kd[J], vd[J];
 #pragma unroll
         for (int j = 0; j < J; j++) {
-            int t = c0 + w * J + j, pos = min(t, p1 - 1);
-            size_t ro = ((size_t)pos * nkv + g) * ROWB;
+            int t = c0 + w * J + j;
+            size_t ro = (cell(min(t, p1 - 1)) * nkv + g) * ROWB;  // padded lanes re-read the last selected row, ss masks them
             if constexpr (Q4) {
                 // One source load per side per row: PER == 4 lanes need 2 nibble bytes (a u16: the byte offset
                 // (w0 % 32) / 2 is only 2-aligned there), PER == 8 lanes 4. q4_codes takes the low half, so at
@@ -8087,9 +8090,9 @@ template <int PER, int G> __device__ __forceinline__ void attn_decode_dp4a_t(
     }
 }
 
-#define ATT_RUN_DP4A(G) attn_decode_dp4a_t<PER, G>(q, kc, vc, part, step, nh, nkv, scale, blockIdx.x / nt, win)
+#define ATT_RUN_DP4A(G) attn_decode_dp4a_t<PER, G>(q, kc, vc, part, step, sel, nh, nkv, scale, blockIdx.x / nt, win)
 // Same regime split as DEF_ATT: the plain entry runs G = 1 below gq_min, the gqa entry picks the group size from
-// nh * nt / gridDim.x. The launcher uses these only when sel == nullptr and hd in {128, 256}.
+// nh * nt / gridDim.x. Used for dense and QSA (sel) decode alike on hd in {128, 256} quantized caches.
 #define DEF_ATT_DP4A(HD)                                                                                       \
     extern "C" __global__ void attn_decode_dp4a_##HD(ATT_ARGS) {                                               \
         constexpr int PER = HD / 32; ATT_TOK                                                                   \

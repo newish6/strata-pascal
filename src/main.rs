@@ -27,6 +27,11 @@ struct Cli {
     /// Library embedding: call `rusting_strata::memory::enable_ram_guards()` instead.
     #[arg(long, global = true)]
     watchdog: bool,
+    /// Route at most N MoE experts per token (weights renormalized over them), capped by the model's own
+    /// `expert_used_count`. Fewer experts mean less RAM-to-GPU expert traffic per decoded token on a small card,
+    /// at some quality cost. [default: 0 = the GGUF's count]
+    #[arg(long, global = true, value_name = "N")]
+    top_k_experts: Option<usize>,
     /// Without a command, strata serves the chat page on 127.0.0.1:8080 on the GPU (else the CPU) and opens it in
     /// the browser.
     #[command(subcommand)]
@@ -1331,7 +1336,7 @@ impl Engine {
         // 6-core/12-thread Ryzen). `--fast-cpu` is memory-bound the same way (Qwen4-35B-A3B IQ4_XS on a 16-core/32-thread
         // Ryzen 9 7945HX: 14.5 tok/s on 16 threads, 11.8 on 32). The F32 reference keeps every logical core.
         let fast_cpu = self.fast_cpu && !self.gpu;
-        let threads = self.worker_threads(&v, bk.is_some() || fast_cpu);
+        let threads = self.worker_threads(&v, bk.is_some() || fast_cpu || self.gpu && m.cfg.is_moe());
         // Every tuning value and where it came from, so a run says what it uses.
         let settings = |e: &Self, chunk: usize, mtp: usize| {
             // The `--kv` flag alone lies when `--k`/`--v` override a half: say the resolved combination.
@@ -3258,6 +3263,14 @@ fn start() -> anyhow::Result<()> {
     if let Some((_, sm)) = m.subcommand() && let Ok(Some(&n)) = sm.try_get_one::<usize>("ctx")
         && sm.value_source("ctx") == Some(clap::parser::ValueSource::CommandLine) {
         rusting_strata::CTX.store(n, std::sync::atomic::Ordering::Relaxed);
+    }
+    // Read by `ModelConfig::from_gguf`, which every model load calls: a global flag, so the value sits on the root
+    // match or on the deepest subcommand that parsed it.
+    let cap = [Some(&m), m.subcommand().map(|x| x.1)].into_iter().flatten()
+        .filter_map(|a| a.try_get_one::<usize>("top_k_experts").ok().flatten().copied()).next();
+    if let Some(n) = cap {
+        anyhow::ensure!(n > 0, "--top-k-experts 0 means \"no cap\"; just omit the flag");
+        rusting_strata::config::TOP_K_EXPERTS.store(n, std::sync::atomic::Ordering::Relaxed);
     }
     if let Some((_, sm)) = m.subcommand() && sm.ids().any(|id| id == "device")
         && sm.value_source("device") == Some(clap::parser::ValueSource::CommandLine) {

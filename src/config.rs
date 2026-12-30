@@ -2,6 +2,12 @@
 
 use crate::gguf::Gguf;
 use anyhow::{Context, bail, ensure};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+/// `--top-k-experts`: cap on routed experts a token uses (0 = the GGUF's `expert_used_count`). The CLI stores it
+/// before any model opens; `ModelConfig::from_gguf` clamps it once, so routers, mailboxes and every buffer sized
+/// from `n_expert_used` agree on the reduced k. The router kernels renormalize the kept weights over the selection.
+pub static TOP_K_EXPERTS: AtomicUsize = AtomicUsize::new(0);
 
 use crate::mellum::config as mellum;
 pub use crate::mellum::config::MellumRope;
@@ -564,6 +570,10 @@ impl ModelConfig {
             dflash: None,
         };
         if c.mellum_rope.is_some() { mellum::validate_config(&c, has_delta)?; }
+        // `--top-k-experts`: fewer routed experts a token, only for MoE files and only to lower the GGUF's k.
+        let mut c = c;
+        let cap = TOP_K_EXPERTS.load(Relaxed);
+        if cap > 0 && c.n_expert > 1 && cap < c.n_expert_used { c.n_expert_used = cap; }
         // Kernels divide by these and index value heads by nv / nk key heads.
         let (nk, nv) = (c.ssm_n_group, c.ssm_dt_rank);
         anyhow::ensure!(!has_delta || (nk > 0 && nv > 0 && nv % nk == 0 && c.ssm_d_inner % nv == 0),
